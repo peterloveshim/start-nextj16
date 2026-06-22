@@ -6,3 +6,7 @@ export { loginAction, logoutAction } from "./actions";
 export { verifySessionToken } from "./jwt";
 export { SESSION_COOKIE } from "./constants";
 export type { SessionClaims } from "./types";
+
+// UI 컴포넌트
+export { SessionBadge } from "./components/SessionBadge";
+export { LoginButtons } from "./components/LoginButtons";

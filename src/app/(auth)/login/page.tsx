@@ -1,4 +1,4 @@
-import { LoginButtons } from "@/features/auth/components/LoginButtons";
+import { LoginButtons } from "@/features/auth";
 
 // 로그인 화면. (auth) route group — 대시보드 셸과 분리된 단순 레이아웃.
 export default function LoginPage(): React.ReactElement {

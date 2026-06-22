@@ -2,7 +2,7 @@ import { Suspense } from "react";
 
 import Link from "next/link";
 
-import { SessionBadge } from "@/features/auth/components/SessionBadge";
+import { SessionBadge } from "@/features/auth";
 
 // 대시보드 공통 셸. 헤더의 신원은 세션에서 읽는다(로그인 결과가 관찰되도록).
 // getSession 은 런타임(cookies) 데이터라 <Suspense> 안쪽에서 호출한다.
