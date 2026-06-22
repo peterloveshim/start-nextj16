@@ -40,16 +40,24 @@ export async function completeLogin(
   cookieStore.delete(OIDC_TX_COOKIE);
   if (!tx) return undefined;
 
-  const { state: expectedState, nonce } = JSON.parse(tx) as {
-    state: string;
-    nonce: string;
-  };
+  // 클라이언트가 oidc_tx 쿠키를 조작할 수 있으므로 파싱 실패 시 안전하게 종료.
+  let parsed: { state: string; nonce: string };
+  try {
+    parsed = JSON.parse(tx) as { state: string; nonce: string };
+  } catch {
+    return undefined;
+  }
+  const { state: expectedState, nonce } = parsed;
   if (state !== expectedState) return undefined; // CSRF 방어
 
-  // code → token (서버-서버)
+  // code → token (서버-서버). client_id/redirect_uri 도 전달해 코드 인젝션 방어.
   const tokenRes = await fetch(`${OIDC_CONFIG.baseUrl}/idp/token`, {
     method: "POST",
-    body: new URLSearchParams({ code }),
+    body: new URLSearchParams({
+      code,
+      client_id: OIDC_CONFIG.clientId,
+      redirect_uri: OIDC_CONFIG.redirectUri,
+    }),
   });
   if (!tokenRes.ok) return undefined;
   const { access_token, id_token } = (await tokenRes.json()) as {

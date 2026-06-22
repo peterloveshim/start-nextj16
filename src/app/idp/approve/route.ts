@@ -2,7 +2,7 @@ import { issueCode, MOCK_IDP_USER } from "@/features/mock-idp";
 
 import type { NextRequest } from "next/server";
 
-// 사용자가 IdP 승인 → 인가코드 발급 → RP redirect_uri 로 302.
+// 사용자가 IdP 승인 → 인가코드 발급 → RP redirect_uri 로 303(POST→GET).
 export async function POST(request: NextRequest): Promise<Response> {
   const form = await request.formData();
   const clientId = String(form.get("client_id") ?? "");

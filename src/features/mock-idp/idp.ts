@@ -10,13 +10,19 @@ function idpSecret(): Uint8Array {
 }
 
 // 인가코드 → 토큰 교환. 코드가 유효(미사용·미만료)하면 access/id 토큰 발급.
+// clientId/redirectUri 검증은 OIDC 코드 인젝션 공격 방어용 바인딩 체크.
 export async function exchangeCodeForTokens(
   code: string,
+  clientId: string,
+  redirectUri: string,
 ): Promise<
   { access_token: string; id_token: string; token_type: "Bearer" } | undefined
 > {
   const rec = consumeCode(code);
   if (!rec) return undefined;
+  // 코드 발급 시 묶인 client_id/redirect_uri 와 일치해야 함(코드 인젝션 방지).
+  // consumeCode 는 이미 소비됐으므로 불일치 시 코드를 단일사용 소진 후 거절.
+  if (rec.clientId !== clientId || rec.redirectUri !== redirectUri) return undefined;
 
   const idToken = await new SignJWT({ ci: rec.ci, nonce: rec.nonce })
     .setProtectedHeader({ alg: "HS256" })

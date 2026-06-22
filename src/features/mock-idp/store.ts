@@ -15,7 +15,8 @@ export type CodeRecord = {
 const CODE_TTL_MS = 5 * 60_000;
 
 const codes = new Map<string, CodeRecord>();
-const accessTokens = new Map<string, string>(); // access_token → ci
+// access_token → ci. 만료/퇴거 없음(Mock 단순화; 인가코드 단일사용·id_token 5분 만료와 달리 생략).
+const accessTokens = new Map<string, string>();
 
 // 인가코드 발급. now 는 테스트 주입용(기본 현재시각).
 export function issueCode(
