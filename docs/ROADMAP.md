@@ -100,17 +100,20 @@
 
 ## Phase 4 — 인증 · 권한 · proxy ★
 
-**학습 목표**: 세션 관리와 보안 경계를 익히고, `proxy.ts` 기반 세션 갱신과 RBAC/RLS를 구성한다.
+**학습 목표**: 세션 관리와 보안 경계를 익히고, `proxy.ts` 기반 보호와 RBAC/RLS를 구성한다.
 
-- [ ] Supabase Auth 로그인/로그아웃
-- [ ] 서버에서 `getUser()` 로 토큰 재검증 (`getSession()` 금지)
-- [ ] **`proxy.ts` 세션 갱신** — `@supabase/ssr` 가 nodejs proxy 런타임에서 동작하는지 **문서로 검증 후** 적용
-- [ ] route 보호 (미인증 시 `/login` 리다이렉트)
-- [ ] RBAC: 가입자 / 관리자 권한 분리
-- [ ] RLS 정책으로 "본인 계좌만 조회" 보장
-- [ ] `pnpm typecheck && pnpm lint` 통과 확인
+> 이 Phase는 **학습 강화판(Mock 금융권 인증)** 으로 진행한다. **A안**(자체 Mock IdP + 앱 발급 JWT 세션)을
+> 채택해 Supabase Auth 대신 OAuth2/OIDC 위임 플로를 양쪽 다 직접 구현한다. **슬라이스 1(OIDC 로그인) 완료**.
 
-**산출물**: 로그인 + 본인 계좌만 접근 + 가입자/관리자 화면 분리
+- [x] 로그인/로그아웃 — (A안) Supabase Auth 대신 **자체 Mock IdP + `jose` JWT 세션**(httpOnly 쿠키)로 구현
+- [x] 서버에서 토큰 재검증 — (A안) `getUser()` 대신 **`verifySessionToken`(jose)** 로 세션 JWT 검증
+- [x] **`proxy.ts` 보호** — Next 16 proxy(nodejs 고정)에서 세션 JWT 검증, 미인증 시 리다이렉트 (세션 *갱신*은 후속)
+- [x] route 보호 (미인증 시 `/login` 리다이렉트) — `matcher: ["/", "/accounts/:path*"]`
+- [ ] RBAC: 가입자 / 관리자 권한 분리 — **슬라이스 2/후속**
+- [ ] RLS 정책으로 "본인 계좌만 조회" 보장 — **슬라이스 2**(A안은 `auth.uid()` 미사용 → 서버측 `subscriber_id` 필터로 시뮬)
+- [x] `pnpm typecheck && pnpm lint` (+ `pnpm test` + `pnpm build` + 런타임 플로) 통과 확인
+
+**산출물(슬라이스 1)**: 간편인증(가상) 로그인 → 본인 식별(CI→subscriber) → 세션 발급 → 보호된 대시보드에 로그인 사용자 표시 + 로그아웃
 
 ---
 
@@ -142,10 +145,10 @@
 
 ## 진행 현황
 
-- **완료**: Phase 0(툴링·Supabase 연결) · Phase 1(도메인·라우팅) · **Phase 2(RSC·데이터페칭·캐싱·PPR)** · Feature 기반 아키텍처 채택 · 소스 루트 `src/` 이전 · 학습 문서 01~07
-- **현재 위치**: **열린 작업 갈래** — ① ~~Phase 2 캐싱~~ **완료** · ② **인증 학습 슬라이스**(Phase 4 강화판) 설계 완료, 구현 계획 대기 · 그 외 Phase 3(Server Actions·폼)·Phase 5(테스트·배포)
-- **진행 방식**: Phase 단위로 ①문서 재확인 → ②개념 설명 → ③예제 구현 → ④검증 → ⑤체크리스트 갱신 → ⑥다음 단계 합의
-- **학습 문서 진행**: 01~07 완료(06 캐싱 포함). 08(Mock 인증 구현)은 해당 작업 완료 후 작성 예정.
+- **완료**: Phase 0(툴링·Supabase 연결) · Phase 1(도메인·라우팅) · **Phase 2(RSC·데이터페칭·캐싱·PPR)** · **Phase 4 슬라이스 1(Mock OIDC 로그인)** · Feature 기반 아키텍처 채택 · 소스 루트 `src/` 이전 · 학습 문서 01~08
+- **현재 위치**: **열린 작업 갈래** — ① **인증 슬라이스 2**(가입·본인확인·CI/DI·비대면 실명확인) 미착수(별도 계획 필요) · ② Phase 3(Server Actions·폼) · Phase 5(테스트·배포)
+- **진행 방식**: Phase 단위로 ①문서 재확인 → ②개념 설명 → ③예제 구현 → ④검증 → ⑤체크리스트 갱신 → ⑥다음 단계 합의. 인증 슬라이스는 subagent-driven-development 로 13 태스크 TDD 실행.
+- **학습 문서 진행**: 01~08 완료(06 캐싱, 08 Mock OIDC 로그인 포함). 09(Mock 가입·실명확인)은 슬라이스 2 완료 후 작성 예정.
 
 #### Phase 2 진행 메모 (데이터페칭 완료분)
 
@@ -169,15 +172,23 @@
 - **검증 게이트 = `pnpm build`**(typecheck·lint는 프리렌더 위반 못 잡음). 빌드 라우트 요약에서 `/`·`/accounts/[accountId]` = ◐ PPR, `/`=Revalidate 1h/Expire 1d 확인. 런타임(prod) 렌더 + 캐시 디버그 로그로 인자별 캐시 키 동작 확인.
 - 학습 문서 **`docs/learning/06-caching.html`** 작성 + `index.html` 목차 06 "완료" 갱신.
 
-### ▶ 다음 세션 재개 지점 (인증 학습 슬라이스 — Phase 4 강화판)
+### ✅ 인증 슬라이스 1 — Mock OIDC 로그인 (완료)
 
-- **설계 완료·승인됨**: [`docs/superpowers/specs/2026-06-18-mock-fintech-auth-design.md`](./superpowers/specs/2026-06-18-mock-fintech-auth-design.md)
-- **배경 지식**: `docs/learning/07-korean-fintech-auth.html`
-- **범위**: 슬라이스 1(외부 간편인증 위임 OAuth2/OIDC) + 슬라이스 2(본인확인 + CI/DI + 비대면 실명확인 4중 2). 로컬·가상(mock IdP·본인확인기관), 외부 실연동 없음.
-- **기반 결정**: **A안** — 자체 Mock IdP + 앱 발급 JWT 세션(jose). Supabase Auth 미사용. RLS는 방어선 유지 + 서버측 `subscriber_id` 필터로 "본인 계좌만" 시뮬레이션(spec 6장).
-- **제외(후속)**: FIDO/WebAuthn, 2채널/OTP/FDS, 로그인 전 보안환경 리다이렉트.
-- **구현 계획 작성 완료**(슬라이스 1 = 공통기반 + OIDC 로그인): [`docs/superpowers/plans/2026-06-22-mock-fintech-auth-slice1.md`](./superpowers/plans/2026-06-22-mock-fintech-auth-slice1.md) — 13 태스크 TDD. Next.js 16 규약(`proxy.ts` nodejs 고정·Route Handler·async cookies) 사전 검증 완료. **다음 행동**: subagent-driven-development(권장) 또는 executing-plans 로 실행.
-- **선결 작업(계획 Task 1·2에 포함, 미적용)**: `subscribers.ci` 컬럼 마이그레이션 + 김퇴직에 `MOCK-CI-KIMTOIJIK-0001` 시드. `jose`·`zod`·`vitest` 설치. `.env.local`에 `SESSION_SECRET`·`MOCK_IDP_SECRET` 추가(사용자 작업).
+- **계획**: [`docs/superpowers/plans/2026-06-22-mock-fintech-auth-slice1.md`](./superpowers/plans/2026-06-22-mock-fintech-auth-slice1.md) — 13 태스크 TDD, subagent-driven-development 로 실행. 브랜치 `feat/mock-auth-slice1`.
+- **구현**: `src/features/auth/`(jwt·oidc·session·oidc-client·queries·actions·components·barrel) + `src/features/mock-idp/`(store·idp·barrel) + 라우트 `app/(auth)/login`·`app/idp/{authorize,approve,token,userinfo}`·`app/auth/callback` + `src/proxy.ts`.
+- **기반 결정**: **A안** — 자체 Mock IdP + 앱 발급 JWT 세션(jose HS256, httpOnly). state/nonce 단기 쿠키(CSRF), 인가코드 단일사용, id_token nonce 검증. 신원 표시는 캐시된 `getSubscriber` 대신 세션에서 읽어 `<Suspense>`로 렌더(로그인 가시화).
+- **DB**: `subscribers.ci`(unique) 컬럼 추가 + 김퇴직에 `MOCK-CI-KIMTOIJIK-0001` 시드(클라우드 적용 완료). `getSubscriberByCi`는 캐시 금지 경로(`createServerClient`).
+- **테스트(11 통과)**: jwt 왕복/만료/위변조, oidc URL·state/nonce, idp 코드 단일사용·만료. 검증: `pnpm test && typecheck && lint && build` + **curl 런타임 E2E**(미인증→/login, 콜백→세션→김퇴직님, CSRF→error=auth, 코드 재사용 400, 잘못된 Bearer 401) 전부 통과.
+- **학습 문서**: `docs/learning/08-mock-fintech-auth.html` + `index.html` 목차 08 "완료".
+- **⚠️ 사용자 작업**: `.env.local`에 `SESSION_SECRET`·`MOCK_IDP_SECRET` 추가해야 본인 환경에서 로그인 플로 동작(`openssl rand -base64 32`). `.env.local.example`에 키 등록됨.
+- **남은 한계(슬라이스 2/후속)**: RBAC, "본인 계좌만"(서버측 `subscriber_id` 필터), 세션 갱신, FIDO/2채널.
+
+### ▶ 다음 세션 재개 지점 (인증 슬라이스 2 — 가입·본인확인·실명확인)
+
+- **설계(승인됨)**: [`docs/superpowers/specs/2026-06-18-mock-fintech-auth-design.md`](./superpowers/specs/2026-06-18-mock-fintech-auth-design.md) §7 플로 A, §10. 배경: `docs/learning/07-korean-fintech-auth.html`.
+- **범위**: 휴대폰 본인확인 mock → **CI/DI 생성(`ci.ts` 단방향 해시)** → 비대면 실명확인 4중 2(`verification.ts` 순수 로직, 단위 테스트 1순위) → `/signup` → `subscribers`에 CI 연결.
+- **다음 행동**: 슬라이스 2 전용 구현 계획을 `writing-plans` 로 작성 후 실행. 슬라이스 1의 세션·CI 접합·배럴 패턴 재사용.
+- **이후**: 학습 문서 09 작성. RLS `auth.uid()`/Supabase JWT 연동은 스트레치(범위 외).
 - **슬라이스 2(가입·본인확인·CI/DI·비대면 실명확인)는 범위 외 → 별도 계획 예정.**
 
 > 재개 시: 이 문서 + `docs/ARCHITECTURE.md`(구조 규칙) + `AGENTS.md`(매 세션 자동 로드)를 먼저 확인.
