@@ -1,0 +1,8 @@
+// auth 공개 API. 외부(app·proxy)는 이 배럴로만 import.
+export { getSession, createSession, clearSession } from "./session";
+export { getSubscriberByCi } from "./queries";
+export { completeLogin } from "./oidc-client";
+export { loginAction, logoutAction } from "./actions";
+export { verifySessionToken } from "./jwt";
+export { SESSION_COOKIE } from "./constants";
+export type { SessionClaims } from "./types";
