@@ -106,18 +106,21 @@ export type Database = {
       }
       subscribers: {
         Row: {
+          ci: string | null
           created_at: string
           employer: string
           id: string
           name: string
         }
         Insert: {
+          ci?: string | null
           created_at?: string
           employer: string
           id?: string
           name: string
         }
         Update: {
+          ci?: string | null
           created_at?: string
           employer?: string
           id?: string
