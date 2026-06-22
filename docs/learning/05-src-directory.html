@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>05 · 소스 루트를 src/ 로 이전</title>
+    <link rel="stylesheet" href="assets/style.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <a class="home" href="index.html">← 학습 목차</a>
+      <span class="numtag">05</span>
+      <span class="kicker">프로젝트 구조 · Next.js 16</span>
+      <h1>소스 루트를 src/ 로 이전</h1>
+      <p class="lead">
+        애플리케이션 코드를 프로젝트 루트에서 <code>src/</code> 디렉터리 아래로 옮겼다.
+        이렇게 하면 실제 코드와 설정 파일이 또렷하게 분리되어 루트가 한결 깔끔해진다.
+        Next.js가 공식적으로 지원하는 방식이라 별도 설정 없이 동작한다.
+      </p>
+      <div class="meta">
+        <span>🎯 코드와 설정의 분리</span>
+        <span>🧩 src/ · tsconfig paths · 자동 인식</span>
+      </div>
+
+      <h2>1. 왜 src/ 로 옮기나</h2>
+      <p>
+        프로젝트가 커질수록 루트에는 설정 파일과 코드 폴더가 뒤섞이게 된다. 코드를 모두
+        <code>src/</code> 안으로 모으면, 루트에는 <code>next.config.ts</code>·<code>tsconfig.json</code>
+        같은 설정과 <code>public/</code>·<code>docs/</code> 만 남는다. 그 결과 “이건 설정이고 저건 코드”라는
+        경계가 명확해지고, 도구가 코드를 탐색하는 범위도 좁아진다.
+      </p>
+      <div class="callout info">
+        <span class="t">Next.js의 공식 지원</span>
+        Next.js는 <code>src/app</code> 을 자동으로 인식한다. 따라서 코드를 옮기고 경로 별칭만 바꾸면
+        되고, 프레임워크 설정을 따로 건드릴 필요가 없다.
+      </div>
+
+      <h2>2. 무엇을 옮겼나</h2>
+      <p>애플리케이션 코드 네 폴더를 그대로 <code>src/</code> 아래로 이동했다.</p>
+      <div class="grid cols-2">
+        <div class="card">
+          <h3 style="margin-top:0">이동 전 (루트)</h3>
+          <pre class="tree"><span class="k">app/</span>
+<span class="k">features/</span>
+<span class="k">lib/</span>
+<span class="k">types/</span>
+<span class="c"># 코드와 설정이 루트에 섞여 있다</span></pre>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">이동 후</h3>
+          <pre class="tree"><span class="k">src/</span>
+  <span class="k">app/</span>
+  <span class="k">features/</span>
+  <span class="k">lib/</span>
+  <span class="k">types/</span>
+<span class="c"># 코드는 모두 src/ 안에 모였다</span></pre>
+        </div>
+      </div>
+      <p>
+        설정 파일과 <code>public/</code>·<code>docs/</code> 는 그대로 루트에 둔다. 이들은 코드가 아니라
+        프로젝트 전체를 위한 자산이기 때문이다.
+      </p>
+
+      <h2>3. 경로 별칭 한 줄만 바꾼다</h2>
+      <p>
+        코드가 <code>src/</code> 아래로 들어갔으므로, <code>@/*</code> 별칭이 가리키는 위치도
+        <code>src/</code> 로 바꿔 준다. 이 한 줄만 고치면 기존 import 문은 전혀 손대지 않아도 된다.
+      </p>
+      <pre class="code"><span class="c">// tsconfig.json</span>
+"paths": {
+  <span class="r">"@/*": ["./*"]</span>      <span class="c">// 이동 전</span>
+  <span class="g">"@/*": ["./src/*"]</span>  <span class="c">// 이동 후</span>
+}</pre>
+      <div class="callout good">
+        <span class="t">import 경로가 그대로인 이유</span>
+        <code>@</code> 가 이제 <code>src/</code> 를 가리키므로, <code>@/features/pension</code> 이나
+        <code>@/lib/format</code> 같은 import 경로는 한 글자도 바꿀 필요가 없다. 절대 경로 별칭을
+        써 둔 보람이 여기서 나온다.
+      </div>
+
+      <h2>4. 검증</h2>
+      <p>구조를 옮긴 뒤에는 반드시 전체 검증을 돌려 깨진 곳이 없는지 확인한다.</p>
+      <div class="steps">
+        <div class="step"><div class="n">1</div><div>
+          <div class="t">next typegen</div>
+          <div class="d">라우트 타입을 다시 생성한다. <code>src/app</code> 기준으로 정상 생성된다.</div>
+        </div></div>
+        <div class="step"><div class="n">2</div><div>
+          <div class="t">typecheck · lint · build</div>
+          <div class="d">세 가지가 모두 통과했다. 라우트(<code>/</code>, <code>/accounts/[accountId]</code>)도 이전과 똑같이 동작한다.</div>
+        </div></div>
+      </div>
+      <div class="callout warn">
+        <span class="t">구조를 바꿀 때의 습관</span>
+        폴더를 옮기는 작업은 import가 한꺼번에 깨지기 쉽다. 옮긴 직후 <code>typecheck</code> 와
+        <code>build</code> 를 돌려, 문제가 있다면 바로 발견하는 것이 가장 안전하다.
+      </div>
+
+      <div class="docnav">
+        <a href="04-feature-architecture.html"><span class="lbl">← 이전</span>04 · Feature 기반 아키텍처 전환</a>
+        <a href="index.html"><span class="lbl">목차 →</span>다음은 Phase 2 (캐싱) 예정</a>
+      </div>
+      <footer>start-nextjs16 학습 시리즈 · 05</footer>
+    </div>
+  </body>
+</html>

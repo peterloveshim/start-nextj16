@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>07 · 한국 금융권 웹 인증 기술</title>
+    <link rel="stylesheet" href="assets/style.css" />
+    <style>
+      /* ── 문서 전용 시각화 컴포넌트 ── */
+
+      /* 3계층 모델 */
+      .layers { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+      .layer {
+        display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: center;
+        border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px;
+        background: linear-gradient(90deg, var(--panel-2), var(--panel));
+      }
+      .layer .lh { font-weight: 800; color: #fff; font-size: 15px; }
+      .layer .lh small { display: block; color: var(--muted); font-weight: 400; font-size: 11.5px; margin-top: 3px; letter-spacing: .02em; }
+      .layer .lb { font-size: 13.5px; color: #d3daee; }
+      .layer.l1 { border-left: 4px solid #34d399; }
+      .layer.l2 { border-left: 4px solid var(--accent); }
+      .layer.l3 { border-left: 4px solid #fbbf24; }
+      @media (max-width: 600px) { .layer { grid-template-columns: 1fr; gap: 6px; } }
+
+      /* 타임라인 */
+      .tl { position: relative; margin: 10px 0 0 0; padding-left: 26px; }
+      .tl::before { content: ""; position: absolute; left: 7px; top: 6px; bottom: 6px; width: 2px; background: var(--line); }
+      .tl .ev { position: relative; padding: 0 0 18px 0; }
+      .tl .ev::before {
+        content: ""; position: absolute; left: -23px; top: 4px; width: 12px; height: 12px;
+        border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(124,140,255,.15);
+      }
+      .tl .ev.off::before { background: var(--muted); box-shadow: 0 0 0 4px rgba(154,166,194,.12); }
+      .tl .yr { font-weight: 800; color: #fff; font-size: 14px; }
+      .tl .ti { font-weight: 700; color: var(--accent); font-size: 13.5px; margin-left: 8px; }
+      .tl .de { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+      /* 시퀀스 흐름도 */
+      .seq { display: flex; flex-direction: column; gap: 0; margin-top: 8px; }
+      .seq .row {
+        display: grid; grid-template-columns: 92px 1fr; gap: 14px; align-items: center;
+        padding: 10px 0; border-bottom: 1px dashed var(--line);
+      }
+      .seq .row:last-child { border-bottom: 0; }
+      .seq .actor { font-size: 11.5px; font-weight: 700; color: #0b1020; text-align: center;
+        background: linear-gradient(135deg, var(--accent), var(--accent-2)); border-radius: 8px; padding: 6px 4px; }
+      .seq .actor.svr { background: linear-gradient(135deg, #34d399, #2bb88a); }
+      .seq .actor.dev { background: linear-gradient(135deg, #fbbf24, #f59e0b); }
+      .seq .msg { font-size: 13.5px; color: #d3daee; }
+      .seq .msg b { color: #fff; }
+      .seq .msg .arrow { color: var(--accent); font-weight: 800; }
+
+      /* 칩 */
+      .chips { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 6px; }
+      .chip { font-size: 11.5px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line);
+        color: var(--ink); background: var(--panel-2); }
+      .chip.g { color: var(--good); border-color: rgba(52,211,153,.35); }
+      .chip.w { color: var(--warn); border-color: rgba(251,191,36,.35); }
+
+      .src { font-size: 12.5px; }
+      .src li { margin: 4px 0; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <a class="home" href="index.html">← 학습 문서 목차</a>
+      <span class="numtag">07</span>
+      <span class="kicker">리서치 · Phase 4 배경</span>
+      <h1>한국 금융권은 웹에서<br />인증을 어떻게 기술적으로 다루는가</h1>
+      <p class="lead">
+        "로그인"이라는 한 단어 뒤에는 <b>본인확인 · 인증수단 · 인가/세션</b>이라는 세 개의 서로 다른 기술 계층이 숨어 있다.
+        한국 금융권은 규제·역사·보안 요구가 겹쳐 이 세 계층을 독특하게 구성해 왔다. 이 문서는 그 구조를
+        <b>웹 서비스 관점의 기술 흐름</b>으로 풀어, 곧 다룰 <b>Phase 4(인증·권한)</b>의 배경 지식을 만든다.
+      </p>
+      <div class="meta">
+        <span>리서치 문서</span><span>Phase 4 예고</span><span>PKI · FIDO · OAuth2</span><span>2026 기준</span>
+      </div>
+
+      <div class="callout warn">
+        <span class="t">먼저 바로잡을 오해</span>
+        흔히 "2020년에 <b>공인인증서가 폐지</b>됐다"고 말하지만, 정확히는 전자서명법 개정으로 공인인증서의
+        <b>독점적·우월적 법적 지위가 사라지고</b> 이름이 <code>공동인증서</code>로 바뀐 것이다. 기술(PKI)과 인증서 자체는
+        지금도 쓰인다. 달라진 건 "국가가 보증하는 유일한 인증" 지위가 없어지고 <b>민간 인증서와 동등하게 경쟁</b>하게 된 점이다.
+      </div>
+
+      <!-- ───────────────────────── 1. 3계층 모델 ───────────────────────── -->
+      <h2>1. 핵심 개념: 인증은 한 덩어리가 아니다 (3계층)</h2>
+      <p>
+        한국 금융 서비스의 "인증"을 이해하려면 먼저 세 가지를 분리해야 한다. 실무 혼란의 대부분은 이 셋을 뭉뚱그리는 데서 온다.
+      </p>
+      <div class="layers">
+        <div class="layer l1">
+          <div class="lh">① 본인확인<small>Identity Verification</small></div>
+          <div class="lb">"이 사람이 <b>실제 그 사람</b>이 맞는가" — 최초 1회, 신원을 실명·실체와 연결. 휴대폰 본인확인, 신분증, 비대면 실명확인, <code>CI/DI</code> 생성. <b>가입·계좌개설 시점</b>의 문제.</div>
+        </div>
+        <div class="layer l2">
+          <div class="lh">② 인증수단<small>Authentication</small></div>
+          <div class="lb">"지금 접속한 게 <b>그 신원의 소유자</b>인가" — 매 로그인·거래마다 반복. 공동/금융인증서, 간편인증, FIDO 생체, OTP. <b>전자서명·소유/생체 증명</b>의 문제.</div>
+        </div>
+        <div class="layer l3">
+          <div class="lh">③ 인가 · 세션<small>Authorization / Session</small></div>
+          <div class="lb">"인증된 사용자가 <b>무엇을 할 수 있는가</b>, 세션을 어떻게 유지·갱신·차단하는가" — 토큰·쿠키·권한·이상거래탐지(FDS)·2채널 확인. <b>웹/서버 세션 관리</b>의 문제.</div>
+        </div>
+      </div>
+      <div class="callout info">
+        <span class="t">왜 중요한가</span>
+        Supabase Auth·NextAuth 같은 일반 웹 인증은 주로 <b>②와 ③</b>을 묶어서 해결한다. 한국 금융권의 특수성은 대부분
+        <b>①(본인확인)</b>과, ②를 외부 전문기관(금결원·통신사·PASS 등)에 위임하는 구조에서 나온다.
+      </div>
+
+      <!-- ───────────────────────── 2. 타임라인 ───────────────────────── -->
+      <h2>2. 웹 인증 기술의 진화 (1999 → 2026)</h2>
+      <p>한국 금융 웹 인증의 역사는 곧 <b>"브라우저 플러그인 탈출기"</b>다. 가장 웹-특화적인 줄기다.</p>
+      <div class="tl">
+        <div class="ev">
+          <span class="yr">1999</span><span class="ti">공인인증서 + PKI 도입</span>
+          <div class="de">전자서명법 제정. 국가가 보증하는 PKI 기반 공인인증서가 사실상 유일한 온라인 신원수단이 됨.</div>
+        </div>
+        <div class="ev off">
+          <span class="yr">2000년대</span><span class="ti">ActiveX / 플러그인 시대</span>
+          <div class="de">인증서 처리·키보드보안·백신을 브라우저에 심기 위해 ActiveX·NPAPI 설치 강요. IE 종속·보안취약·UX 악화의 원흉.</div>
+        </div>
+        <div class="ev">
+          <span class="yr">2015</span><span class="ti">노플러그인(No-Plugin) 전환 + 비대면 실명확인 허용</span>
+          <div class="de">정부 "노플러그인" 정책으로 ActiveX 제거, 표준 웹(JS·WebCrypto)으로 이동 시작. 같은 해 금융위가 <b>비대면 실명확인</b>을 허용해 모바일 계좌개설 시대가 열림.</div>
+        </div>
+        <div class="ev">
+          <span class="yr">2020.12</span><span class="ti">전자서명법 개정 — "공인" 지위 폐지</span>
+          <div class="de">공인인증서의 독점적 법적효력 소멸 → <code>공동인증서</code>로 개명. 동시에 금융결제원 <b>금융인증서</b>(클라우드 보관) 등장.</div>
+        </div>
+        <div class="ev">
+          <span class="yr">2020~</span><span class="ti">민간 간편인증 폭발</span>
+          <div class="de">카카오·PASS(통신3사)·네이버·토스·KB모바일인증서 등 사설인증서가 앱 푸시 기반 <b>간편인증</b>으로 시장을 가져감.</div>
+        </div>
+        <div class="ev">
+          <span class="yr">2022</span><span class="ti">마이데이터 전면 시행</span>
+          <div class="de">신용정보법 기반 <b>본인신용정보관리업</b> 출범. <code>OAuth2</code> 표준 API와 <b>통합인증</b>으로 여러 기관 데이터를 1회 인증으로 연결.</div>
+        </div>
+        <div class="ev">
+          <span class="yr">2023~2026</span><span class="ti">FIDO / WebAuthn / 패스키</span>
+          <div class="de">은행권 생체인증 도입 확대, 비밀번호 없는(passwordless) 인증으로 이동. 표준 <code>WebAuthn</code> + 디바이스 보안요소(TEE/Secure Enclave) 기반.</div>
+        </div>
+      </div>
+
+      <!-- ───────────────────────── 3. 인증수단 비교 ───────────────────────── -->
+      <h2>3. 인증수단 3대 계열 비교</h2>
+      <p>오늘날 한국 금융 웹에서 ②(인증수단)으로 쓰이는 건 크게 세 계열이다. 아래 값은 출처로 검증된 것만 기재한다.</p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr><th>구분</th><th>공동인증서</th><th>금융인증서</th><th>민간(간편)인증서</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="dim">발급/관리</td><td>공동인증기관(금결원·코스콤 등)</td><td>금융결제원</td><td>카카오·PASS·네이버·토스·KB 등 사기업</td></tr>
+            <tr><td class="dim">기반 기술</td><td>PKI / X.509 전자서명</td><td>PKI 기반(클라우드 키관리)</td><td>자체 PKI + 앱 기반 간편인증·FIDO</td></tr>
+            <tr><td class="dim">저장 위치</td><td>사용자 단말(PC·USB·휴대폰) <b>직접 보관</b></td><td>금융결제원 <b>클라우드</b> 보관</td><td>발급사 서버/앱(디바이스 보안요소)</td></tr>
+            <tr><td class="dim">유효기간</td><td>1년 (매년 <b>수동</b> 갱신)</td><td>3년 (<b>자동</b> 갱신)</td><td>발급사별 상이</td></tr>
+            <tr><td class="dim">인증 방식</td><td>비밀번호(인증서 암호)</td><td>6자리 PIN·패턴·생체</td><td>앱 푸시 → PIN·생체(2채널)</td></tr>
+            <tr><td class="dim">UX 특징</td><td>이동·복사 번거로움</td><td>기기 옮겨도 클라우드 자동연결</td><td>가장 간편, 앱 알림 한 번</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout info">
+        <span class="t">참고</span> 카카오뱅크·토스뱅크 등 일부 인터넷전문은행은 공동인증서를 <b>발급하지 않고</b> 자체/민간 인증수단만 사용한다.
+        민간인증서별 세부 유효기간·저장 정책은 공식 고지가 발급사마다 달라 단정하지 않고 "발급사별 상이"로 둔다.
+      </div>
+
+      <!-- ───────────────────────── 4. PKI 흐름 ───────────────────────── -->
+      <h2>4. 기술 심화 ① — PKI 전자서명: 서명과 검증</h2>
+      <p>
+        공동/금융인증서의 뿌리는 <b>공개키 기반구조(PKI)</b>다. 핵심은 단순하다: <b>개인키로 서명하고, 공개키로 검증</b>한다.
+        개인키는 절대 서버로 전송되지 않는다 — 이것이 비밀번호 전송 방식과의 본질적 차이다.
+      </p>
+      <div class="card seq">
+        <div class="row"><div class="actor dev">사용자 단말</div><div class="msg">로그인/이체 요청 데이터 + 서버가 준 <b>난수(nonce)</b>를 해시</div></div>
+        <div class="row"><div class="actor dev">사용자 단말</div><div class="msg"><b>개인키</b>로 해시에 <b>전자서명</b> 생성 <span class="arrow">→</span> 서명값 + 인증서(공개키 포함) 전송</div></div>
+        <div class="row"><div class="actor svr">금융사 서버</div><div class="msg">인증서가 신뢰된 CA가 발급했는지, <b>폐기되지 않았는지</b> 확인 (<code>CRL</code>/<code>OCSP</code>)</div></div>
+        <div class="row"><div class="actor svr">금융사 서버</div><div class="msg">인증서의 <b>공개키</b>로 서명 검증 <span class="arrow">→</span> 위·변조 없음 + 본인 개인키 보유 입증 → 인증 성공</div></div>
+      </div>
+      <div class="grid cols-2" style="margin-top:14px">
+        <div class="good-list">
+          <h4>이 구조의 강점</h4>
+          <ul>
+            <li>개인키 미전송 → 통신 가로채기로 탈취 불가</li>
+            <li>전자서명 = 부인방지(non-repudiation) 법적 효력</li>
+            <li>난수 챌린지 → 재전송(replay) 공격 방어</li>
+          </ul>
+        </div>
+        <div class="bad-list">
+          <h4>역사적 약점(그래서 탈피)</h4>
+          <ul>
+            <li>개인키 파일을 단말에 저장 → 유출·복제 위험</li>
+            <li>브라우저에서 처리하려 ActiveX/플러그인 강요</li>
+            <li>발급·이동·갱신 UX가 무겁다</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ───────────────────────── 5. FIDO ───────────────────────── -->
+      <h2>5. 기술 심화 ② — FIDO / WebAuthn / 패스키</h2>
+      <p>
+        FIDO는 PKI의 "공개키 검증" 아이디어는 유지하되, <b>개인키를 디바이스의 보안요소(TEE·Secure Enclave)에 가두고</b>
+        생체로 잠금을 푸는 방식이다. 비밀번호도, 인증서 파일도 서버로 가지 않는다. 웹 표준은 <code>WebAuthn</code> API다.
+      </p>
+      <div class="card">
+        <h3 style="margin-top:4px">등록 (Registration)</h3>
+        <div class="seq">
+          <div class="row"><div class="actor svr">서버</div><div class="msg">challenge 발급</div></div>
+          <div class="row"><div class="actor dev">단말(인증기)</div><div class="msg">생체 확인 → <b>키쌍 생성</b>. 개인키는 보안요소에 보관, <b>공개키만</b> 서버로 등록</div></div>
+        </div>
+        <h3>인증 (Authentication)</h3>
+        <div class="seq">
+          <div class="row"><div class="actor svr">서버</div><div class="msg">challenge(난수) 발급</div></div>
+          <div class="row"><div class="actor dev">단말(인증기)</div><div class="msg">생체로 개인키 잠금 해제 → challenge에 서명 <span class="arrow">→</span> 서명 전송</div></div>
+          <div class="row"><div class="actor svr">서버</div><div class="msg">등록된 <b>공개키</b>로 검증 → 성공</div></div>
+        </div>
+      </div>
+      <div class="callout good">
+        <span class="t">왜 금융권이 채택하나</span>
+        ① 서버에 비밀이 저장되지 않아 <b>유출돼도 재사용 불가</b> ② 피싱 저항(도메인 바인딩) ③ 플러그인 불필요(표준 웹)
+        ④ 생체로 UX 개선. <b>패스키(passkey)</b>는 이 FIDO 자격증명을 클라우드 동기화해 기기 간 이어 쓰게 한 것.
+      </div>
+
+      <!-- ───────────────────────── 6. 본인확인 ───────────────────────── -->
+      <h2>6. 본인확인 계층 — CI/DI와 비대면 실명확인</h2>
+      <p>
+        ②(인증수단)이 "소유/생체 증명"이라면, ①(본인확인)은 "이 신원이 실존 인물과 묶이는가"다. 한국은 주민번호 직접 사용을 막는 대신
+        <b>본인확인기관</b>(통신사·신용평가사 등)이 발급하는 두 가지 식별값을 쓴다.
+      </p>
+      <div class="kv">
+        <div>CI (연계정보)</div><div>Connecting Information. 개인을 서비스 간 동일인으로 <b>연계</b>하는 88byte 식별값. 주민번호를 단방향 해시로 변환한 값.</div>
+        <div>DI (중복가입확인정보)</div><div>Duplication Information. <b>한 서비스 내</b> 중복가입을 막는 식별값. 서비스(사업자)별로 다르게 생성.</div>
+        <div>본인확인기관</div><div>고유식별정보(주민번호) 취급을 위탁받아 CI/DI를 생성·제공. 통신3사, 신용평가사, 일부 인증기관.</div>
+      </div>
+      <h3>비대면 실명확인 (2015~)</h3>
+      <p>금융위 가이드라인상 다음 5가지 방식 중 <b>최소 2가지를 복수</b>로 적용해야 한다(서로 단점 보완).</p>
+      <div class="chips">
+        <span class="chip">① 실명확인증표(신분증) 사본 제출</span>
+        <span class="chip">② 영상통화</span>
+        <span class="chip">③ 접근매체 전달 시 확인</span>
+        <span class="chip">④ 기존 계좌 활용(소액이체 인증)</span>
+        <span class="chip">⑤ ①~④에 준하는 방식</span>
+      </div>
+      <div class="callout warn">
+        <span class="t">정확히</span> 의무는 "5개 방식 중 <b>①~④ 네 가지 중 2가지</b> 복수 활용"이다. ⑤는 보충 항목이다.
+        또한 "CI/DI는 생성 즉시 파기"라는 서술은 <b>마이데이터 통합인증의 특정 흐름</b>에 한정된 것이지 CI/DI 일반 속성이 아니다.
+      </div>
+
+      <!-- ───────────────────────── 7. 마이데이터/오픈뱅킹 OAuth ───────────────────────── -->
+      <h2>7. 인가 계층 — 마이데이터 · 오픈뱅킹의 OAuth2</h2>
+      <p>
+        여러 금융기관의 데이터를 한 앱에서 모으는 마이데이터/오픈뱅킹은 <b>표준 <code>OAuth2</code></b> 위에서 돈다.
+        "비밀번호를 넘기지 않고 권한만 위임"하는 OAuth의 본질이 금융 데이터 연동에 그대로 쓰인다.
+      </p>
+      <div class="card seq">
+        <div class="row"><div class="actor dev">사용자</div><div class="msg">마이데이터 앱에서 "내 은행 연결" → <b>통합인증</b>으로 1회 인증(여러 기관 동시 동의)</div></div>
+        <div class="row"><div class="actor">인증/정보제공자</div><div class="msg">동의 확인 후 <b>authorization code</b> 발급 <span class="arrow">→</span> 마이데이터 사업자</div></div>
+        <div class="row"><div class="actor">마이데이터사</div><div class="msg">code <span class="arrow">→</span> <b>access token</b> 교환 (+ refresh token)</div></div>
+        <div class="row"><div class="actor svr">정보제공자 API</div><div class="msg">access token으로 <b>표준 API</b> 호출 → 계좌·거래내역 전송. 만료 시 refresh로 갱신</div></div>
+      </div>
+      <div class="callout info">
+        <span class="t">통합인증의 묘미</span> 정보주체가 통합인증기관 수단으로 <b>1회 인증</b>하면 다수 정보제공자에 대한
+        전송요구권 행사와 인증이 동시에 처리된다. 매 기관마다 따로 로그인하던 개별인증을 대체한다.
+      </div>
+
+      <!-- ───────────────────────── 8. 거래/세션 보안 ───────────────────────── -->
+      <h2>8. 인증 위에 겹치는 거래·세션 보안</h2>
+      <p>인증에 성공해도 끝이 아니다. 금융권은 ③(세션/거래) 계층에 방어를 더 쌓는다.</p>
+      <div class="grid cols-2">
+        <div class="card">
+          <h3 style="margin-top:2px">2채널 · OTP</h3>
+          <p class="muted" style="font-size:13.5px">고액 이체 시 앱 푸시·ARS 등 <b>다른 채널</b>로 한 번 더 확인(2채널 인증). OTP(하드웨어·모바일)로 일회용 번호 검증.</p>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:2px">FDS (이상거래탐지)</h3>
+          <p class="muted" style="font-size:13.5px">로그인·거래 패턴(기기·위치·시간·금액)을 실시간 분석해 의심 거래를 차단·추가인증 요구. 인증을 통과해도 작동.</p>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:2px">키보드보안 · E2E</h3>
+          <p class="muted" style="font-size:13.5px">입력값 암호화·키로깅 방어. 과거 ActiveX로 하던 일을 지금은 표준 암호화·서버 보안으로 대체하는 추세.</p>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:2px">망분리 · 규제</h3>
+          <p class="muted" style="font-size:13.5px">전자금융감독규정상 내부망/외부망 분리, 금융보안원 가이드 준수. 기술 선택을 규제가 강하게 제약한다.</p>
+        </div>
+      </div>
+
+      <!-- ───────────────────────── 9. 기관/규제 지도 (보조) ───────────────────────── -->
+      <h2>9. 누가 규칙을 만드나 (보조 지도)</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>주체</th><th>역할</th></tr></thead>
+          <tbody>
+            <tr><td class="dim">금융위원회 / 금융감독원</td><td>전자금융 정책·감독. 비대면 실명확인·인증 규제의 출처.</td></tr>
+            <tr><td class="dim">금융보안원(FSI)</td><td>금융보안 가이드·마이데이터 종합포털 운영. 기술 표준 제시.</td></tr>
+            <tr><td class="dim">금융결제원(KFTC)</td><td>금융인증서·오픈뱅킹·통합인증 인프라 운영.</td></tr>
+            <tr><td class="dim">KISA</td><td>전자서명 인증체계(루트)·개인정보·본인확인 제도 총괄.</td></tr>
+            <tr><td class="dim">관련 법</td><td>전자금융거래법 · 전자서명법 · 신용정보법(마이데이터) · 정보통신망법(CI/DI).</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- ───────────────────────── 10. 우리 프로젝트와의 간극 ───────────────────────── -->
+      <h2>10. 우리 프로젝트(Phase 4)와의 간극</h2>
+      <p>
+        이 학습 프로젝트의 Phase 4는 <b>Supabase Auth</b>(이메일/비밀번호·OAuth 소셜) + RLS로 "본인 계좌만 조회"를 구현한다.
+        이는 위 3계층 중 <b>②·③의 일반 웹 버전</b>이다. 실제 한국 핀테크와의 간극을 정직하게 적어 둔다.
+      </p>
+      <div class="pc">
+        <div class="good-list">
+          <h4>우리 토이 인증 (Phase 4)</h4>
+          <ul>
+            <li>Supabase Auth로 ②(로그인)·③(세션·RLS) 처리</li>
+            <li><code>getUser()</code> 서버 재검증 + 쿠키 세션</li>
+            <li>RLS 정책으로 본인 데이터 격리(인가)</li>
+            <li>학습 목적엔 충분 — 표준 웹 인증 패턴</li>
+          </ul>
+        </div>
+        <div class="bad-list">
+          <h4>실제 한국 금융권 (차이)</h4>
+          <ul>
+            <li>①(본인확인)을 본인확인기관·CI/DI로 별도 수행</li>
+            <li>②를 금결원·통신사·PASS 등 <b>외부 전문기관에 위임</b>(OIDC/API 연동)</li>
+            <li>FIDO·2채널·OTP·FDS·망분리가 규제로 강제</li>
+            <li>Supabase가 이걸 <b>네이티브로 제공하지 않는다</b> — 벤더 연동이 현실</li>
+          </ul>
+        </div>
+      </div>
+      <div class="callout good">
+        <span class="t">학습 포인트</span>
+        Phase 4에서 우리가 만드는 것은 "인증의 뼈대(②·③)"다. 여기에 한국 금융권은 <b>본인확인(①)</b>과
+        <b>외부 인증 위임</b>이라는 층을 더 얹는다 — 이 문서가 그 "더 얹는 층"의 지도다.
+      </div>
+
+      <!-- ───────────────────────── 참고자료 ───────────────────────── -->
+      <h2>참고자료</h2>
+      <ul class="src muted">
+        <li>전자서명법 개정·공인인증서 지위 변화 — <a href="https://blog.modusign.co.kr/insight/the_public_certificate">모두싸인</a>, <a href="https://www.igloo.co.kr/security-information/21%EB%85%84%EB%A7%8C%EC%9D%98-%EA%B3%B5%EC%9D%B8%EC%9D%B8%EC%A6%9D%EC%84%9C-%ED%8F%90%EC%A7%80/">이글루코퍼레이션</a></li>
+        <li>공동인증서·금융인증서 비교 — <a href="https://blog.hanabank.com/1664">하나은행 블로그</a>, <a href="https://kakaobankcontent.com/bank-story/contents/200">카카오뱅크</a>, <a href="https://namu.wiki/w/%EA%B8%88%EC%9C%B5%EC%9D%B8%EC%A6%9D%EC%84%9C">나무위키(금융인증서)</a></li>
+        <li>금융인증서 1년→3년 자동갱신 — <a href="https://www.seoulfn.com/news/articleView.html?idxno=383246">서울파이낸스</a></li>
+        <li>마이데이터 통합인증·CI/DI·API — <a href="https://developers.mydatakorea.org/mdtb/apg/mac/bas/FSAG0202?id=12">마이데이터 종합포털(통합인증 API)</a>, <a href="https://crosscert.com/mydata/consignment_agreement.html">한국전자인증</a></li>
+        <li>FIDO·생체인증·패스키 — <a href="https://www.fsec.or.kr/bbs/detail?menuNo=69&bbsNo=11220">금융보안원</a>, <a href="https://www.etnews.com/20230516000056">전자신문(은행권 생체인증)</a></li>
+        <li>비대면 실명확인 가이드라인 — <a href="https://www.asiae.co.kr/article/2015100511102856631">아시아경제(2015)</a>, <a href="https://www.fsc.go.kr/po010101/75752">금융위원회</a></li>
+      </ul>
+      <p class="muted" style="font-size:12px">
+        ※ 일부 출처는 블로그·위키 등 2차 자료다. 핵심 수치(유효기간·비대면 5방식)는 1차/언론 자료로 교차 확인했으나,
+        민간인증서 세부 정책은 발급사 공식 고지가 우선한다.
+      </p>
+
+      <div class="docnav">
+        <a href="05-src-directory.html">
+          <span class="lbl">이전</span>05 · 소스 루트를 src/ 로 이전
+        </a>
+        <a href="index.html">
+          <span class="lbl">목차</span>학습 문서 전체 목록
+        </a>
+      </div>
+
+      <footer>
+        start-nextjs16 · 학습 문서 07 · 한국 금융권 웹 인증 기술 (리서치 · Phase 4 배경)
+      </footer>
+    </div>
+  </body>
+</html>

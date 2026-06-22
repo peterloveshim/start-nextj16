@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>02 · 도메인 모델링과 App Router 라우팅</title>
+    <link rel="stylesheet" href="assets/style.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <a class="home" href="index.html">← 학습 목차</a>
+      <span class="numtag">02</span>
+      <span class="kicker">Phase 1 · Next.js 16</span>
+      <h1>도메인 모델링과 App Router 라우팅</h1>
+      <p class="lead">
+        타입을 먼저 설계하고, 그 위에 라우팅 골격을 올린다. Next.js 16의 핵심 변경인
+        <b>비동기 <code>params</code>/<code>searchParams</code></b>와 <b><code>PageProps</code> 헬퍼</b>를 익힌다.
+      </p>
+      <div class="meta">
+        <span>🎯 타입 우선 · 라우팅</span>
+        <span>🧩 route group · async params · PageProps · notFound</span>
+      </div>
+
+      <h2>1. 타입 우선 설계 (퇴직연금 도메인)</h2>
+      <p>구현 전에 도메인을 <code>type</code>으로 모델링한다. 제도 유형(DB/DC/IRP)을 유니온으로.</p>
+      <pre class="code"><span class="k">export type</span> PensionType = <span class="f">"DB"</span> | <span class="f">"DC"</span> | <span class="f">"IRP"</span>;
+
+<span class="k">export type</span> PensionAccount = {
+  id: string;
+  type: PensionType;
+  reserve: number;     <span class="c">// 적립금</span>
+  principal: number;   <span class="c">// 납입원금</span>
+  holdings: Holding[]; <span class="c">// DB형은 [] (회사가 운용)</span>
+};</pre>
+      <div class="callout info">
+        <span class="t">실무 팁 — null 대신 undefined</span>
+        DB형은 개인 수익률 개념이 없다 → <code>calcReturnRate()</code>가 <code>number | undefined</code> 반환.
+        code-style 규칙(“null 대신 undefined 선호”)을 자연스럽게 적용.
+      </div>
+
+      <h2>2. route group과 라우팅 골격</h2>
+      <pre class="tree"><span class="k">app/</span>
+  <span class="k">(dashboard)/</span>              <span class="c"># route group — URL에 미반영</span>
+    <span class="f">layout.tsx</span>             <span class="c"># 공통 셸 (async layout)</span>
+    <span class="f">page.tsx</span>               <span class="c"># /  (대시보드 홈)</span>
+    <span class="k">accounts/[accountId]/</span>
+      <span class="f">page.tsx</span>             <span class="c"># /accounts/:id (동적)</span></pre>
+      <div class="callout warn">
+        <span class="t">충돌 주의</span>
+        <code>(dashboard)</code>는 URL 세그먼트를 추가하지 않으므로 <code>(dashboard)/page.tsx</code>가
+        <code>/</code>가 된다. 스타터의 <code>app/page.tsx</code>와 충돌 → 기본 페이지를 제거해야 한다.
+      </div>
+
+      <h2>3. ★ Next.js 16 — 비동기 Request API</h2>
+      <p>
+        15까지 동기 접근이 가능하던 <code>params</code>·<code>searchParams</code>·<code>cookies()</code>·
+        <code>headers()</code>가 16에서 <b>완전히 비동기</b>가 됐다. <code>await</code>가 필수.
+      </p>
+      <div class="pc">
+        <div class="bad-list"><h4>Next.js 15 이하</h4><ul>
+          <li><code>const { id } = params;</code> 처럼 동기로 접근할 수 있었다.</li>
+          <li>이 동기 접근 방식은 16에서 완전히 제거되었다.</li>
+        </ul></div>
+        <div class="good-list"><h4>Next.js 16</h4><ul>
+          <li><code>const { id } = await params;</code> 처럼 <code>await</code> 로 접근한다.</li>
+          <li>그래서 페이지와 레이아웃을 <code>async</code> 함수로 작성한다.</li>
+        </ul></div>
+      </div>
+      <pre class="code"><span class="c">// PageProps&lt;'/route'&gt; 는 import 없는 전역 헬퍼 (next typegen 생성)</span>
+<span class="k">export default async function</span> Page(
+  props: <span class="k">PageProps</span>&lt;<span class="f">"/accounts/[accountId]"</span>&gt;,
+) {
+  <span class="k">const</span> { accountId } = <span class="k">await</span> props.params;  <span class="c">// 타입 안전</span>
+  <span class="k">const</span> account = <span class="k">await</span> getAccountById(accountId);
+  <span class="k">if</span> (!account) notFound();                  <span class="c">// not-found 처리</span>
+}</pre>
+      <div class="callout good">
+        <span class="t">PageProps / LayoutProps</span>
+        라우트 문자열로 <code>params</code> 타입을 자동 추론하는 <b>전역 헬퍼</b>(import 불필요).
+        <code>next dev</code>/<code>build</code>/<code>typegen</code> 시 생성된다.
+      </div>
+
+      <h2>4. 렌더링 모드 이해 — 빌드가 알려준다</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>라우트</th><th>모드</th><th>이유</th></tr></thead>
+          <tbody>
+            <tr><td><code>/</code></td><td><b>ƒ Dynamic</b></td><td><code>searchParams</code>(필터) 사용 → 요청 시 렌더</td></tr>
+            <tr><td><code>/accounts/[accountId]</code></td><td><b>ƒ Dynamic</b></td><td><code>generateStaticParams</code> 없는 동적 세그먼트</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout info">
+        <span class="t">다음 단계 복선</span>
+        <code>searchParams</code> 사용이 <code>/</code>를 동적으로 만든다. <b>Phase 2(캐싱·PPR)</b>에서
+        정적 셸 + 동적 슬롯으로 최적화할 핵심 소재.
+      </div>
+
+      <div class="docnav">
+        <a href="01-project-setup.html"><span class="lbl">← 이전</span>01 · 프로젝트 설계와 툴링</a>
+        <a href="03-design-patterns.html"><span class="lbl">다음 →</span>03 · 프로젝트 구조 디자인 패턴</a>
+      </div>
+      <footer>start-nextjs16 학습 시리즈 · 02</footer>
+    </div>
+  </body>
+</html>

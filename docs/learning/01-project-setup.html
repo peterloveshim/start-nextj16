@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>01 · 프로젝트 설계와 툴링 베이스라인</title>
+    <link rel="stylesheet" href="assets/style.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <a class="home" href="index.html">← 학습 목차</a>
+      <span class="numtag">01</span>
+      <span class="kicker">Phase 0 · Next.js 16</span>
+      <h1>프로젝트 설계와 툴링 베이스라인</h1>
+      <p class="lead">
+        실무 Next.js 프로젝트의 첫 단추 — App Router 폴더 구조를 잡고, “변경하면 곧바로
+        검증되는” 파이프라인을 세우고, Supabase 클라이언트를 서버/클라이언트로 분리한다.
+      </p>
+      <div class="meta">
+        <span>🎯 구조 · 검증 · 보안 경계</span>
+        <span>🧩 typecheck · ESLint CLI · @supabase/ssr</span>
+      </div>
+
+      <h2>1. 무엇을 배우나</h2>
+      <div class="kv">
+        <div>App Router 구조</div><div>라우팅을 담당하는 <code>app/</code> 과 실제 코드를 담는 <code>lib/</code>·<code>types/</code> 의 역할을 분리한다.</div>
+        <div>검증 파이프라인</div><div><code>typecheck</code> 스크립트와 ESLint CLI를 두어, 코드를 바꾼 직후 바로 검증하는 루프를 확립한다.</div>
+        <div>Supabase 분리</div><div>서버용 클라이언트와 브라우저용 클라이언트를 물리적으로 분리하여 보안 경계를 만든다.</div>
+        <div>Next.js 16 변경</div><div><code>cookies()</code> 가 비동기로 바뀌면서, 서버 클라이언트를 만드는 팩토리 함수도 <code>async</code> 가 되었다.</div>
+      </div>
+
+      <h2>2. 검증 파이프라인부터</h2>
+      <p>
+        CLAUDE.md 규칙은 “변경 후 <code>pnpm typecheck &amp;&amp; pnpm lint</code>”인데, 스타터엔
+        <code>typecheck</code> 스크립트가 없었다. 먼저 이걸 추가해야 규칙이 동작한다.
+      </p>
+      <pre class="code"><span class="c">// package.json</span>
+"scripts": {
+  "dev": "next dev",
+  "build": "next build",
+  "lint": "eslint",            <span class="c">// Next 16: next lint 폐지 → ESLint CLI 직접</span>
+  "typecheck": "tsc --noEmit"  <span class="g">// ← 추가</span>
+}</pre>
+      <div class="callout warn">
+        <span class="t">Next.js 16 변경점</span>
+        <code>next lint</code> 명령이 <b>폐지</b>되었다. ESLint를 직접(<code>eslint</code>) 호출하며,
+        설정은 flat config(<code>eslint.config.mjs</code>)를 쓴다.
+      </div>
+
+      <h2>3. Supabase 서버/클라이언트 분리</h2>
+      <p>실무에서 가장 흔히 실수하는 보안 경계다. 환경에 따라 <b>반드시 다른 클라이언트</b>를 쓴다.</p>
+      <div class="grid cols-2">
+        <div class="card">
+          <h3 style="margin-top:0">🖥️ 서버용 — <code>lib/supabase/server.ts</code></h3>
+          <pre class="code"><span class="k">import</span> { cookies } <span class="k">from</span> "next/headers";
+
+<span class="c">// Next 16: cookies()가 비동기 → async</span>
+<span class="k">export async function</span> createServerClient() {
+  <span class="k">const</span> store = <span class="k">await</span> cookies();
+  <span class="k">return</span> createSSRServerClient(URL, KEY, {
+    cookies: { getAll, setAll },
+  });
+}</pre>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">🌐 브라우저용 — <code>lib/supabase/client.ts</code></h3>
+          <pre class="code"><span class="k">export function</span> createBrowserClient() {
+  <span class="k">return</span> createSSRBrowserClient(
+    NEXT_PUBLIC_URL,
+    NEXT_PUBLIC_ANON_KEY,
+  );
+}</pre>
+          <p class="muted" style="font-size:13px;margin:0">
+            <code>NEXT_PUBLIC_*</code> 키는 클라이언트에 노출되며 RLS로 보호된다.
+          </p>
+        </div>
+      </div>
+      <div class="callout bad">
+        <span class="t">🚫 보안 규칙</span>
+        <code>SUPABASE_SERVICE_ROLE_KEY</code>(RLS 우회 마스터 키)는 <b>절대 클라이언트 코드/번들에 노출 금지</b>.
+        서버 전용. <code>.env.local</code>은 커밋하지 않는다(<code>.env*</code> gitignore).
+      </div>
+
+      <h2>4. 환경변수 함정 — 실무 체크</h2>
+      <div class="pc">
+        <div class="good-list"><h4>올바른 방법</h4><ul>
+          <li>실제 값은 Next.js가 읽어 들이는 <code>.env.local</code> 에 넣는다.</li>
+          <li>Supabase URL에는 <code>https://</code> 스킴을 반드시 포함한다.</li>
+          <li><code>.env.local.example</code> 은 값이 비어 있는 템플릿으로 유지한다.</li>
+        </ul></div>
+        <div class="bad-list"><h4>흔한 실수</h4><ul>
+          <li>값을 <code>.env.local.example</code> 에 넣으면 Next.js가 읽지 못한다.</li>
+          <li>URL에서 <code>https://</code> 를 빠뜨리면 클라이언트 생성이 실패한다.</li>
+          <li>service_role 키가 노출되면 키를 다시 발급(rotate)해야 한다.</li>
+        </ul></div>
+      </div>
+
+      <h2>5. 검증 결과</h2>
+      <div class="callout good">
+        <span class="t">✅ 완료 기준</span>
+        <code>pnpm typecheck</code>·<code>pnpm lint</code> 통과 + Supabase <code>auth/v1/health</code> 200 응답으로
+        클라우드 연결 확인.
+      </div>
+
+      <div class="docnav">
+        <a href="index.html"><span class="lbl">목차</span>학습 문서 전체</a>
+        <a href="02-domain-routing.html"><span class="lbl">다음 →</span>02 · 도메인 모델링과 App Router 라우팅</a>
+      </div>
+      <footer>start-nextjs16 학습 시리즈 · 01</footer>
+    </div>
+  </body>
+</html>

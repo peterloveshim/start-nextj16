@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>start-nextjs16 · 학습 문서 목차</title>
+    <link rel="stylesheet" href="assets/style.css" />
+    <style>
+      .lesson {
+        display: grid; grid-template-columns: 56px 1fr auto; gap: 18px; align-items: center;
+        text-decoration: none; color: var(--ink);
+        background: linear-gradient(180deg, var(--panel-2), var(--panel));
+        border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-top: 14px;
+      }
+      .lesson:hover { border-color: var(--accent); transform: translateY(-1px); transition: .15s; }
+      .lesson .no {
+        width: 56px; height: 56px; border-radius: 12px; font-weight: 800; font-size: 22px;
+        display: flex; align-items: center; justify-content: center; color: #0b1020;
+        background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      }
+      .lesson .no.todo { background: var(--panel); color: var(--muted); border: 1px dashed var(--line); }
+      .lesson .ttl { font-size: 17px; font-weight: 700; color: #fff; letter-spacing: -0.01em; }
+      .lesson .dsc { font-size: 13.5px; color: var(--muted); margin-top: 3px; }
+      .lesson .tags { margin-top: 7px; display: flex; gap: 6px; flex-wrap: wrap; }
+      .st { font-size: 11px; padding: 4px 11px; border-radius: 999px; white-space: nowrap; }
+      .st.done { background: var(--good-bg); color: var(--good); }
+      .st.todo { background: var(--warn-bg); color: var(--warn); }
+      @media (max-width: 640px) {
+        .lesson { grid-template-columns: 44px 1fr; }
+        .lesson .st { grid-column: 2; justify-self: start; }
+        .lesson .no { width: 44px; height: 44px; font-size: 18px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <span class="kicker">Learning Log · Next.js 16 + React 19</span>
+      <h1>퇴직연금 대시보드로 배우는<br />Next.js 16 실무 학습 기록</h1>
+      <p class="lead">
+        이 프로젝트의 가장 큰 목적은 <b>실무·기술 학습</b>이다. 개발이 한 단계 진행될 때마다
+        그 단계에서 배운 핵심을 <b>넘버링된 시각화 HTML 문서</b>로 남긴다. 아래는 그 목록이다.
+      </p>
+      <div class="callout info">
+        <span class="t">규칙</span>
+        매 개발 단계 → <code>docs/learning/NN-제목.html</code> 1개 생성 → 이 목차에 추가.
+        전체 진행 로드맵은 <code>docs/ROADMAP.md</code>, 구조 규칙은 <code>docs/ARCHITECTURE.md</code>.
+      </div>
+
+      <h2>📚 문서 목록</h2>
+
+      <a class="lesson" href="01-project-setup.html">
+        <div class="no">01</div>
+        <div>
+          <div class="ttl">프로젝트 설계와 툴링 베이스라인</div>
+          <div class="dsc">App Router 폴더 구조를 잡고, 코드를 변경하면 곧바로 검증되는 파이프라인을 세우며, Supabase 클라이언트를 서버용과 브라우저용으로 분리한다.</div>
+          <div class="tags"><span class="badge">Phase 0</span><span class="badge">@supabase/ssr</span></div>
+        </div>
+        <span class="st done">완료</span>
+      </a>
+
+      <a class="lesson" href="02-domain-routing.html">
+        <div class="no">02</div>
+        <div>
+          <div class="ttl">도메인 모델링과 App Router 라우팅</div>
+          <div class="dsc">도메인을 타입으로 먼저 설계한 뒤, 라우트 그룹과 비동기 params/searchParams, 그리고 PageProps 헬퍼로 라우팅 골격을 만든다.</div>
+          <div class="tags"><span class="badge">Phase 1</span><span class="badge">Next 16 async API</span></div>
+        </div>
+        <span class="st done">완료</span>
+      </a>
+
+      <a class="lesson" href="03-design-patterns.html">
+        <div class="no">03</div>
+        <div>
+          <div class="ttl">프로젝트 구조 디자인 패턴 비교</div>
+          <div class="dsc">공식 문서의 세 가지 전략과 커뮤니티에서 통용되는 일곱 개 패턴을 채택률·장단점과 함께 비교하고, 어떤 상황에 무엇을 고를지 정리한다.</div>
+          <div class="tags"><span class="badge">리서치</span><span class="badge">Feature·FSD·Clean</span></div>
+        </div>
+        <span class="st done">완료</span>
+      </a>
+
+      <a class="lesson" href="04-feature-architecture.html">
+        <div class="no">04</div>
+        <div>
+          <div class="ttl">Feature 기반 아키텍처 전환</div>
+          <div class="dsc">기술 역할별 구조를 도메인 기능 중심으로 전환하고, 단방향 의존과 공개 API 배럴로 모듈 경계를 강제한다.</div>
+          <div class="tags"><span class="badge k">구조 표준 확정</span></div>
+        </div>
+        <span class="st done">완료</span>
+      </a>
+
+      <a class="lesson" href="05-src-directory.html">
+        <div class="no">05</div>
+        <div>
+          <div class="ttl">소스 루트를 src/ 로 이전</div>
+          <div class="dsc">애플리케이션 코드를 모두 <code>src/</code> 아래로 옮겨 코드와 설정을 분리하고, 경로 별칭만 <code>./src/*</code> 로 바꾼다.</div>
+          <div class="tags"><span class="badge">프로젝트 구조</span><span class="badge">tsconfig paths</span></div>
+        </div>
+        <span class="st done">완료</span>
+      </a>
+
+      <a class="lesson" href="06-caching.html">
+        <div class="no">06</div>
+        <div>
+          <div class="ttl">Cache Components · use cache · PPR</div>
+          <div class="dsc"><code>cacheComponents</code> 플래그로 앱을 “기본 동적”으로 전환하고, <code>use cache</code>·<code>cacheLife</code>·<code>cacheTag</code> 로 조회를 캐시한다. 쿠키 비의존 클라이언트로 캐시 경로를 분리하고, <code>&lt;Suspense&gt;</code> 정적 셸 + 동적 스트리밍(PPR)과 태그 무효화를 적용한다.</div>
+          <div class="tags"><span class="badge">Phase 2</span><span class="badge">use cache · PPR</span><span class="badge">검증=build</span></div>
+        </div>
+        <span class="st done">완료</span>
+      </a>
+
+      <a class="lesson" href="07-korean-fintech-auth.html">
+        <div class="no">07</div>
+        <div>
+          <div class="ttl">한국 금융권 웹 인증 기술</div>
+          <div class="dsc">"로그인" 뒤의 본인확인·인증수단·인가/세션 3계층을 분해하고, 공동·금융·민간 인증서, PKI 전자서명, FIDO/WebAuthn, 마이데이터 OAuth2 흐름을 시각화한다. Phase 4 인증의 배경 지식.</div>
+          <div class="tags"><span class="badge">리서치</span><span class="badge">Phase 4 배경</span><span class="badge">PKI·FIDO·OAuth2</span></div>
+        </div>
+        <span class="st done">완료</span>
+      </a>
+
+      <footer>
+        start-nextjs16 · 학습 문서 시리즈 · 개발 단계마다 갱신됨
+      </footer>
+    </div>
+  </body>
+</html>

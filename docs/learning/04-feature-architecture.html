@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>04 · Feature 기반 아키텍처 전환</title>
+    <link rel="stylesheet" href="assets/style.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <a class="home" href="index.html">← 학습 목차</a>
+      <span class="numtag">04</span>
+      <span class="kicker">아키텍처 결정 · Feature-First</span>
+      <h1>Feature 기반 아키텍처 전환</h1>
+      <p class="lead">
+        기술 역할별(layer-first) 구조를 <b>도메인 기능 중심(feature-first)</b>으로 전환했다.
+        응집도·삭제 안전성·확장성을 얻고, 단방향 의존과 공개 API로 경계를 강제한다.
+      </p>
+      <div class="meta">
+        <span>🎯 구조 표준 확정</span>
+        <span>🧩 단방향 의존 · 공개 API 배럴 · server-only</span>
+      </div>
+
+      <h2>1. 왜 전환했나</h2>
+      <p>
+        커뮤니티에서 확장형 프로덕션 앱의 다수 선택이 Feature 기반이다(근거:
+        <a href="03-design-patterns.html">03 · 디자인 패턴 비교</a>). 기능이 늘어날
+        Phase 3·4를 앞두고, 도메인 코드를 한곳에 응집시키는 편이 유리하다.
+      </p>
+
+      <h2>2. Before → After</h2>
+      <div class="grid cols-2">
+        <div class="card">
+          <h3 style="margin-top:0">Before — Layer-first</h3>
+          <pre class="tree"><span class="k">components/</span>pension/AccountCard.tsx
+<span class="k">lib/</span>pension/<span class="f">data.ts calc.ts labels.ts</span>
+<span class="k">types/</span><span class="f">pension.ts index.ts</span>
+<span class="c"># 기능이 3개 폴더에 흩어짐</span></pre>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">After — Feature-first</h3>
+          <pre class="tree"><span class="k">features/pension/</span>
+  <span class="k">components/</span><span class="f">AccountCard.tsx</span>
+  <span class="f">queries.ts calc.ts</span>
+  <span class="f">labels.ts types.ts</span>
+  <span class="f">index.ts</span>  <span class="g"># 공개 API</span>
+<span class="c"># 한 기능 = 한 폴더</span></pre>
+        </div>
+      </div>
+
+      <h2>3. 의존성 규칙 — 단방향</h2>
+      <pre class="code"><span class="k">lib/ · types/</span>  →  <span class="k">features/</span>  →  <span class="k">app/</span>
+   (shared)         (domain)      (routing)</pre>
+      <div class="pc">
+        <div class="good-list"><h4>허용되는 방향</h4><ul>
+          <li><code>app/</code> 은 <code>features/</code> 의 공개 API를 가져다 쓸 수 있다.</li>
+          <li><code>features/</code> 는 공유 계층인 <code>lib/</code> 와 <code>types/</code> 를 가져다 쓸 수 있다.</li>
+        </ul></div>
+        <div class="bad-list"><h4>금지되는 방향</h4><ul>
+          <li><code>lib/</code> 가 <code>features/</code> 를 가져다 쓰는 역방향 의존은 금지한다.</li>
+          <li>feature의 내부 파일을 배럴을 거치지 않고 직접 참조하는 것을 금지한다.</li>
+        </ul></div>
+      </div>
+
+      <h2>4. 공개 API 배럴 (캡슐화)</h2>
+      <pre class="code"><span class="c">// features/pension/index.ts — 공개할 것만 노출</span>
+<span class="k">export type</span> * <span class="k">from</span> <span class="f">"./types"</span>;
+<span class="k">export</span> * <span class="k">from</span> <span class="f">"./calc"</span>;
+<span class="k">export</span> * <span class="k">from</span> <span class="f">"./queries"</span>;
+<span class="k">export</span> * <span class="k">from</span> <span class="f">"./components/AccountCard"</span>;</pre>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>경로</th><th>방식</th><th>예</th></tr></thead>
+          <tbody>
+            <tr><td>외부 → feature</td><td><b>배럴만</b></td><td class="dim"><code>from "@/features/pension"</code></td></tr>
+            <tr><td>feature 내부끼리</td><td><b>상대경로</b></td><td class="dim"><code>from "../calc"</code></td></tr>
+            <tr><td>무엇이든 → shared</td><td><b>절대경로</b></td><td class="dim"><code>from "@/lib/format"</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout bad">
+        <span class="t">🚫 내부 경로 직접 참조 금지</span>
+        <code>import { getAccounts } from "@/features/pension/queries"</code> ❌ —
+        반드시 배럴 <code>@/features/pension</code>을 통한다.
+      </div>
+
+      <h2>5. server-only 경계 (Phase 2 적용 예정)</h2>
+      <div class="callout info">
+        <span class="t">계획</span>
+        <code>queries.ts</code>·<code>actions.ts</code>가 Supabase 서버 클라이언트(<code>next/headers</code>)를
+        쓰기 시작하면 상단에 <code>import "server-only";</code>를 추가해 <b>클라이언트 번들 유입을 차단</b>한다.
+      </div>
+
+      <h2>6. 어떻게 “계속 강제”되나</h2>
+      <div class="steps">
+        <div class="step"><div class="n">1</div><div>
+          <div class="t">docs/ARCHITECTURE.md</div>
+          <div class="d">구조 규칙의 <b>단일 진실 공급원</b>이다. 파일 컨벤션과 의존 규칙, 그리고 새 기능을 추가하는 절차를 모두 담는다.</div>
+        </div></div>
+        <div class="step"><div class="n">2</div><div>
+          <div class="t">AGENTS.md</div>
+          <div class="d">“Feature 기반을 반드시 따른다”고 명시했다. 프로젝트의 CLAUDE.md가 <code>@AGENTS.md</code> 로 이 파일을 불러오므로, <b>모든 세션에 자동으로 적용</b>된다.</div>
+        </div></div>
+        <div class="step"><div class="n">3</div><div>
+          <div class="t">검증</div>
+          <div class="d"><code>typecheck</code>·<code>lint</code>·<code>build</code> 가 모두 통과했고, 라우트 동작도 전환 전과 동일하다.</div>
+        </div></div>
+      </div>
+
+      <div class="docnav">
+        <a href="03-design-patterns.html"><span class="lbl">← 이전</span>03 · 디자인 패턴 비교</a>
+        <a href="05-src-directory.html"><span class="lbl">다음 →</span>05 · 소스 루트를 src/ 로 이전</a>
+      </div>
+      <footer>start-nextjs16 학습 시리즈 · 04</footer>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Next.js 프로젝트 구조 디자인 패턴 비교</title>
+    <style>
+      :root {
+        --bg: #0b1020;
+        --panel: #141a2e;
+        --panel-2: #1b2238;
+        --ink: #e8ecf6;
+        --muted: #9aa6c2;
+        --line: #2a3350;
+        --accent: #7c8cff;
+        --accent-2: #b07cff;
+        --pro: #34d399;
+        --pro-bg: rgba(52, 211, 153, 0.1);
+        --con: #fb7185;
+        --con-bg: rgba(251, 113, 133, 0.1);
+        --warn: #fbbf24;
+        --radius: 14px;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+        background: radial-gradient(1200px 600px at 80% -10%, #1c2540 0%, transparent 60%),
+          var(--bg);
+        background-color: var(--bg);
+        color: var(--ink);
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrap { max-width: 1080px; margin: 0 auto; padding: 48px 22px 96px; }
+      header.hero { margin-bottom: 40px; }
+      .kicker {
+        display: inline-block;
+        font-size: 12px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--accent);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 4px 12px;
+        margin-bottom: 16px;
+      }
+      h1 {
+        font-size: clamp(28px, 4.5vw, 44px);
+        line-height: 1.15;
+        margin: 0 0 12px;
+        letter-spacing: -0.02em;
+        background: linear-gradient(90deg, #fff, #b9c2ff 60%, #d8b4ff);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .sub { color: var(--muted); max-width: 70ch; font-size: 16px; }
+      h2 {
+        font-size: 24px;
+        letter-spacing: -0.01em;
+        margin: 56px 0 18px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--line);
+      }
+      h3 { font-size: 19px; margin: 0; letter-spacing: -0.01em; }
+      a { color: var(--accent); }
+      p { color: #d3daee; }
+      .muted { color: var(--muted); }
+
+      /* TL;DR */
+      .tldr {
+        background: linear-gradient(180deg, var(--panel-2), var(--panel));
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 22px 24px;
+        margin-top: 28px;
+      }
+      .tldr h3 { margin-bottom: 8px; color: #fff; }
+      .tldr b { color: #fff; }
+
+      /* TOC */
+      .toc {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 20px;
+      }
+      .toc a {
+        font-size: 13px;
+        color: var(--ink);
+        text-decoration: none;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        padding: 6px 12px;
+        border-radius: 999px;
+      }
+      .toc a:hover { border-color: var(--accent); }
+
+      /* adoption chart */
+      .chart { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+      .row { display: grid; grid-template-columns: 220px 1fr; gap: 14px; align-items: center; }
+      .row .name { font-size: 14px; color: var(--ink); }
+      .bar {
+        position: relative;
+        height: 30px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .bar > span {
+        position: absolute;
+        inset: 0 auto 0 0;
+        background: linear-gradient(90deg, var(--accent), var(--accent-2));
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        padding-right: 10px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #0b1020;
+      }
+      @media (max-width: 640px) { .row { grid-template-columns: 130px 1fr; } }
+
+      /* pattern card */
+      .card {
+        background: linear-gradient(180deg, var(--panel-2), var(--panel));
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 22px 24px;
+        margin-top: 22px;
+      }
+      .card .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 6px;
+      }
+      .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+      .badge {
+        font-size: 11px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .badge.top { color: #0b1020; background: linear-gradient(90deg, #ffd479, #ffb44d); border: 0; font-weight: 700; }
+      .badge.native { color: #0b1020; background: linear-gradient(90deg, #7c8cff, #b07cff); border: 0; font-weight: 700; }
+      .alias { color: var(--muted); font-size: 13px; margin: 2px 0 14px; }
+      pre.tree {
+        background: #0a0f1f;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px 16px;
+        overflow-x: auto;
+        font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12.5px;
+        line-height: 1.55;
+        color: #c7d0ea;
+        margin: 0 0 16px;
+      }
+      pre.tree .c { color: #6b7799; }
+      pre.tree .k { color: #82d0ff; }
+      pre.tree .f { color: #ffd479; }
+
+      .pc { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+      @media (max-width: 720px) { .pc { grid-template-columns: 1fr; } }
+      .pc ul { list-style: none; margin: 0; padding: 0; }
+      .pc li { font-size: 13.5px; padding: 6px 0 6px 24px; position: relative; color: #d3daee; }
+      .pros li::before { content: "＋"; position: absolute; left: 4px; color: var(--pro); font-weight: 700; }
+      .cons li::before { content: "－"; position: absolute; left: 4px; color: var(--con); font-weight: 700; }
+      .pc h4 { margin: 0 0 4px; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; }
+      .pros h4 { color: var(--pro); }
+      .cons h4 { color: var(--con); }
+      .pros { background: var(--pro-bg); border: 1px solid rgba(52,211,153,.25); border-radius: 10px; padding: 12px 14px; }
+      .cons { background: var(--con-bg); border: 1px solid rgba(251,113,133,.25); border-radius: 10px; padding: 12px 14px; }
+      .fit { margin-top: 14px; font-size: 13.5px; color: var(--muted); }
+      .fit b { color: var(--ink); }
+
+      /* matrix */
+      .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); margin-top: 8px; }
+      table { border-collapse: collapse; width: 100%; min-width: 760px; font-size: 13px; }
+      th, td { padding: 11px 13px; text-align: left; border-bottom: 1px solid var(--line); }
+      thead th { background: var(--panel-2); color: var(--ink); position: sticky; top: 0; font-size: 12px; letter-spacing: .03em; }
+      tbody tr:hover { background: rgba(124,140,255,.06); }
+      td.dim { color: var(--muted); }
+      .pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; display: inline-block; }
+      .lvl-low { background: var(--con-bg); color: var(--con); }
+      .lvl-mid { background: rgba(251,191,36,.12); color: var(--warn); }
+      .lvl-high { background: var(--pro-bg); color: var(--pro); }
+
+      /* decision */
+      .flow { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+      .step {
+        display: grid;
+        grid-template-columns: 28px 1fr;
+        gap: 14px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-left: 3px solid var(--accent);
+        border-radius: 10px;
+        padding: 14px 16px;
+      }
+      .step .q { font-weight: 700; color: #fff; font-size: 14px; }
+      .step .n {
+        width: 28px; height: 28px; border-radius: 8px;
+        background: linear-gradient(135deg, var(--accent), var(--accent-2));
+        color: #0b1020; font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 14px;
+      }
+      .step .a { font-size: 13.5px; color: var(--muted); margin-top: 3px; }
+      .step .a b { color: var(--ink); }
+
+      .rec {
+        background: linear-gradient(180deg, rgba(124,140,255,.14), rgba(176,124,255,.06));
+        border: 1px solid rgba(124,140,255,.4);
+        border-radius: var(--radius);
+        padding: 22px 24px;
+        margin-top: 8px;
+      }
+      .rec h3 { color: #fff; margin-bottom: 8px; }
+      .rec code { background: #0a0f1f; border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; font-size: 12.5px; color: #ffd479; }
+
+      footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+      footer ol { padding-left: 20px; }
+      footer li { margin: 5px 0; }
+      .note { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <a href="index.html" style="display:inline-block;margin-bottom:18px;font-size:13px;color:#9aa6c2;text-decoration:none">← 학습 목차</a>
+      <header class="hero">
+        <span class="kicker">03 · Next.js 16 · App Router · 2026</span>
+        <h1>프론트엔드 프로젝트 구조<br />디자인 패턴 비교</h1>
+        <p class="sub">
+          Next.js App Router 앱의 폴더 구조를 어떻게 잡을 것인가. 공식 문서가 제시하는
+          3가지 전략과 커뮤니티에서 통용되는 7개 패턴을, 채택률·장단점·적합 상황과 함께
+          정리했습니다. 마지막에 이 학습 프로젝트(퇴직연금 대시보드)에 대한 권장안이 있습니다.
+        </p>
+
+        <div class="tldr">
+          <h3>⚡ 한눈에 (TL;DR)</h3>
+          <p style="margin:0">
+            공식 Next.js는 <b>“정답 없음 · 일관성이 핵심”</b>이라는 입장입니다(unopinionated).
+            그 위에서 커뮤니티 합의는 명확합니다 —
+            소규모/MVP는 <b>Type·Layer 기반</b> 또는 <b>Next.js 네이티브 Colocation</b>으로
+            가볍게 시작하고, <b>확장형 프로덕션 앱의 다수는 Feature 기반(기능 중심)</b>을 택합니다.
+            대규모·복잡 도메인에서는 <b>FSD</b>나 <b>Clean Architecture</b>를 더하고, <b>Atomic Design</b>은
+            UI 레이어에 겹쳐 씁니다. 성숙한 팀은 대개 <b>하이브리드</b>로 수렴합니다.
+          </p>
+        </div>
+
+        <nav class="toc">
+          <a href="#official">공식 3전략</a>
+          <a href="#adoption">채택률</a>
+          <a href="#p1">Type·Layer</a>
+          <a href="#p2">Colocation</a>
+          <a href="#p3">Feature 기반</a>
+          <a href="#p4">FSD</a>
+          <a href="#p5">Atomic Design</a>
+          <a href="#p6">Clean/Hexagonal</a>
+          <a href="#p7">Screaming</a>
+          <a href="#matrix">비교 매트릭스</a>
+          <a href="#decision">의사결정</a>
+          <a href="#rec">이 프로젝트 권장</a>
+        </nav>
+      </header>
+
+      <!-- OFFICIAL -->
+      <section id="official">
+        <h2>0. 공식 Next.js의 입장 — 3가지 조직 전략</h2>
+        <p>
+          Next.js는 파일 배치에 대해 <b>비의견적(unopinionated)</b>입니다. 공식 문서는
+          “팀에 맞는 전략을 골라 <b>일관되게</b> 유지하라”고만 말하며, 세 가지 예시를 제시합니다.
+          이 세 전략은 아래 7개 패턴이 올라타는 <b>토대</b>입니다.
+        </p>
+        <div class="pc" style="grid-template-columns:1fr 1fr 1fr">
+          <div class="cons" style="background:var(--panel);border-color:var(--line)">
+            <h4 style="color:var(--accent)">① app 바깥에 보관</h4>
+            <p class="muted" style="font-size:13px;margin:6px 0 0">
+              모든 코드를 루트의 공유 폴더(<code>components/</code>, <code>lib/</code>)에 두고
+              <code>app/</code>은 라우팅 전용으로.
+            </p>
+          </div>
+          <div class="cons" style="background:var(--panel);border-color:var(--line)">
+            <h4 style="color:var(--accent)">② app 안 최상위 폴더</h4>
+            <p class="muted" style="font-size:13px;margin:6px 0 0">
+              <code>app/</code> 내부 최상위에 공유 폴더를 두는 방식. 라우팅과 코드를
+              한 트리에서 관리.
+            </p>
+          </div>
+          <div class="cons" style="background:var(--panel);border-color:var(--line)">
+            <h4 style="color:var(--accent)">③ 기능/라우트별 분할</h4>
+            <p class="muted" style="font-size:13px;margin:6px 0 0">
+              전역 공유 코드만 루트에 두고, 특정 코드는 그것을 쓰는 라우트 세그먼트에
+              <b>colocate</b>. (Feature 기반의 씨앗)
+            </p>
+          </div>
+        </div>
+        <p class="note">
+          조직 도구: 라우트 그룹 <code>(group)</code> · 비공개 폴더 <code>_folder</code>(라우팅 제외) ·
+          선택적 <code>src/</code> 디렉터리. 이들은 패턴이 아니라 어떤 패턴과도 함께 쓰는 <b>1차 도구</b>입니다.
+        </p>
+      </section>
+
+      <!-- ADOPTION -->
+      <section id="adoption">
+        <h2>1. 채택률 — 다수는 무엇을 고르나</h2>
+        <p class="muted" style="margin-top:0">
+          상대적 채택 경향(커뮤니티 글·템플릿·대표 레포 기준의 정성 추정치이며 공식 통계가 아닙니다).
+          “확장형 프로덕션 앱”이라는 맥락에서 Feature 기반이 사실상 표준에 가깝습니다.
+        </p>
+        <div class="chart">
+          <div class="row"><span class="name">Feature 기반 (기능 중심)</span><div class="bar"><span style="width:92%">표준에 가까움</span></div></div>
+          <div class="row"><span class="name">Colocation (Next 네이티브)</span><div class="bar"><span style="width:78%">매우 흔함</span></div></div>
+          <div class="row"><span class="name">Type·Layer 기반</span><div class="bar"><span style="width:64%">입문·소규모 다수</span></div></div>
+          <div class="row"><span class="name">Atomic Design (UI 레이어)</span><div class="bar"><span style="width:52%">UI에 병행</span></div></div>
+          <div class="row"><span class="name">Feature-Sliced Design (FSD)</span><div class="bar"><span style="width:40%">성장 중</span></div></div>
+          <div class="row"><span class="name">Clean / Hexagonal / DDD</span><div class="bar"><span style="width:28%">엔터프라이즈</span></div></div>
+          <div class="row"><span class="name">Screaming (철학)</span><div class="bar"><span style="width:22%">개념적 지향</span></div></div>
+        </div>
+      </section>
+
+      <!-- PATTERNS -->
+      <section>
+        <h2>2. 패턴별 상세 — 구조 · 장단점 · 적합 상황</h2>
+
+        <!-- P1 -->
+        <article class="card" id="p1">
+          <div class="head">
+            <h3>Type · Layer 기반 (기술 역할별 그룹화)</h3>
+            <div class="badges"><span class="badge">입문 다수</span><span class="badge">소규모 적합</span></div>
+          </div>
+          <p class="alias">별칭: Layer-first · Technical grouping · “grouping by file type”</p>
+          <pre class="tree"><span class="c"># 역할(type)로 묶는다 — 같은 종류끼리 한 폴더</span>
+<span class="k">app/</span>                  <span class="c"># 라우팅</span>
+<span class="k">components/</span>           <span class="c"># 모든 컴포넌트</span>
+<span class="k">hooks/</span>               <span class="c"># 모든 훅</span>
+<span class="k">lib/</span> <span class="k">utils/</span>          <span class="c"># 모든 유틸</span>
+<span class="k">types/</span>               <span class="c"># 모든 타입</span></pre>
+          <div class="pc">
+            <div class="pros"><h4>장점</h4><ul>
+              <li>진입장벽이 가장 낮고 설정 부담이 없음</li>
+              <li>소규모·단기 프로젝트에 충분</li>
+              <li>“어디에 둘까” 고민이 단순(역할이 곧 위치)</li>
+            </ul></div>
+            <div class="cons"><h4>단점</h4><ul>
+              <li>기능 하나가 여러 폴더에 흩어짐 → 추적 비용↑</li>
+              <li>규모가 커지면 결합도 증가, 폴더 비대화</li>
+              <li>기능 삭제/이동이 어려움(연관 파일 산재)</li>
+            </ul></div>
+          </div>
+          <p class="fit"><b>적합:</b> 프로토타입, 소규모 앱, 솔로/학습 초기. <b>현재 이 프로젝트가 여기에 해당.</b></p>
+        </article>
+
+        <!-- P2 -->
+        <article class="card" id="p2">
+          <div class="head">
+            <h3>Colocation (Next.js 네이티브 · 라우트 동거)</h3>
+            <div class="badges"><span class="badge native">Next.js 권장 도구</span><span class="badge">매우 흔함</span></div>
+          </div>
+          <p class="alias">별칭: Route colocation · private folders <code>_components</code></p>
+          <pre class="tree"><span class="c"># 쓰는 곳 옆에 둔다 — 라우트 세그먼트 내부에 colocate</span>
+<span class="k">app/</span>
+  <span class="k">(dashboard)/</span>
+    <span class="f">layout.tsx</span> <span class="f">page.tsx</span> <span class="f">loading.tsx</span>
+    <span class="k">_components/</span>      <span class="c"># 비공개(라우팅 제외)</span>
+    <span class="k">_lib/</span>             <span class="c"># 이 라우트 전용 로직</span>
+    <span class="k">accounts/[id]/</span><span class="f">page.tsx</span></pre>
+          <div class="pc">
+            <div class="pros"><h4>장점</h4><ul>
+              <li>프레임워크 1급 기능(추가 설정 0)</li>
+              <li>파일이 사용처 바로 옆 → 탐색 쉬움</li>
+              <li><code>(group)</code>·<code>_folder</code>로 URL 영향 없이 정리</li>
+            </ul></div>
+            <div class="cons"><h4>단점</h4><ul>
+              <li>여러 라우트가 공유하는 코드의 “집”이 애매</li>
+              <li>라우트 폴더가 비대해질 수 있음</li>
+              <li>교차 재사용 시 결국 상위로 끌어올려야 함</li>
+            </ul></div>
+          </div>
+          <p class="fit"><b>적합:</b> 모든 규모의 <b>기본기</b>. 단독으로도, 다른 패턴과 결합해도 사용. Feature 기반과 가장 잘 맞물림.</p>
+        </article>
+
+        <!-- P3 -->
+        <article class="card" id="p3">
+          <div class="head">
+            <h3>Feature 기반 (기능/도메인 중심)</h3>
+            <div class="badges"><span class="badge top">★ 확장형 다수 선택</span><span class="badge">bulletproof-react</span></div>
+          </div>
+          <p class="alias">별칭: Feature-first · Feature-sliced(넓은 의미) · Modular</p>
+          <pre class="tree"><span class="c"># 도메인으로 묶는다 — 한 기능의 모든 것이 한 폴더에</span>
+<span class="k">app/</span>                   <span class="c"># 라우팅(얇게, 조립만)</span>
+<span class="k">features/</span>
+  <span class="k">pension/</span>
+    <span class="k">components/</span>       <span class="c"># 기능 전용 UI</span>
+    <span class="f">queries.ts</span>       <span class="c"># 읽기</span>
+    <span class="f">actions.ts</span>        <span class="c"># 쓰기(Server Actions)</span>
+    <span class="f">schema.ts</span> <span class="f">calc.ts</span> <span class="f">types.ts</span>
+    <span class="f">index.ts</span>         <span class="c"># 공개 API(barrel)</span>
+  <span class="k">auth/</span>
+<span class="k">components/ui/</span>          <span class="c"># 공용 디자인시스템</span>
+<span class="k">lib/</span> <span class="k">types/</span>            <span class="c"># 전역 인프라/타입</span>
+<span class="c"># 의존 방향: shared → features → app (단방향)</span></pre>
+          <div class="pc">
+            <div class="pros"><h4>장점</h4><ul>
+              <li>응집도↑: 기능의 UI·로직·타입이 한곳</li>
+              <li>기능 삭제가 안전(폴더만 지우면 끝)</li>
+              <li>온보딩·소유권 명확, 대규모로 확장 우수</li>
+              <li>단방향 의존으로 결합도 통제</li>
+            </ul></div>
+            <div class="cons"><h4>단점</h4><ul>
+              <li>초기에 경계 설계 규율이 필요</li>
+              <li>“공용 vs 기능 전용” 판단 비용</li>
+              <li>아주 작은 앱에는 과함(over-engineering)</li>
+            </ul></div>
+          </div>
+          <p class="fit"><b>적합:</b> 성장할 프로덕션 앱, 팀 협업. <b>커뮤니티가 “확장형”에서 사실상 표준으로 보는 선택.</b></p>
+        </article>
+
+        <!-- P4 -->
+        <article class="card" id="p4">
+          <div class="head">
+            <h3>Feature-Sliced Design (FSD)</h3>
+            <div class="badges"><span class="badge">표준화된 방법론</span><span class="badge">성장 중</span></div>
+          </div>
+          <p class="alias">별칭: FSD — 공식 명세가 있는 “정형화된 Feature 기반”</p>
+          <pre class="tree"><span class="c"># 레이어 × 슬라이스 × 세그먼트 (엄격한 단방향 import)</span>
+<span class="k">src/</span>
+  <span class="k">app/</span>        <span class="c"># 앱 초기화·프로바이더</span>
+  <span class="k">pages/</span>      <span class="c"># 화면 조립(※ Next의 pages와 개념 충돌 주의)</span>
+  <span class="k">widgets/</span>    <span class="c"># 독립 UI 블록</span>
+  <span class="k">features/</span>   <span class="c"># 사용자 시나리오</span>
+  <span class="k">entities/</span>   <span class="c"># 비즈니스 엔터티(가입자, 계좌…)</span>
+  <span class="k">shared/</span>     <span class="c"># 범용(기능 무지)</span>
+<span class="c"># 상위 레이어만 하위를 import — 역방향 금지</span></pre>
+          <div class="pc">
+            <div class="pros"><h4>장점</h4><ul>
+              <li>표준 명세 + 린터로 경계 강제 가능</li>
+              <li>매우 예측 가능, 대규모 팀에 일관성</li>
+              <li>엔터티/기능 분리로 우발적 결합 최소화</li>
+            </ul></div>
+            <div class="cons"><h4>단점</h4><ul>
+              <li>학습 곡선이 가파름</li>
+              <li>“어느 레이어/슬라이스?” 분류 난이도(공식 예제도 수차례 수정)</li>
+              <li>FSD <code>pages</code> ↔ Next App Router 명칭·역할 충돌 정리 필요</li>
+            </ul></div>
+          </div>
+          <p class="fit"><b>적합:</b> 대규모·다인원, 일관성을 규칙으로 강제하고 싶은 팀. Next에서는 매핑 규약을 먼저 합의해야 함.</p>
+        </article>
+
+        <!-- P5 -->
+        <article class="card" id="p5">
+          <div class="head">
+            <h3>Atomic Design (컴포넌트 레이어)</h3>
+            <div class="badges"><span class="badge">UI 전용</span><span class="badge">병행 사용</span></div>
+          </div>
+          <p class="alias">별칭: atoms · molecules · organisms · templates · pages</p>
+          <pre class="tree"><span class="c"># UI를 작은 단위에서 조립 — 구조가 아니라 컴포넌트 분류법</span>
+<span class="k">components/</span>
+  <span class="k">atoms/</span>       <span class="c"># Button, Input, Badge</span>
+  <span class="k">molecules/</span>   <span class="c"># Field, StatCard</span>
+  <span class="k">organisms/</span>   <span class="c"># AccountCard, Header</span>
+  <span class="k">templates/</span>   <span class="c"># 페이지 레이아웃 골격</span></pre>
+          <div class="pc">
+            <div class="pros"><h4>장점</h4><ul>
+              <li>디자인 시스템·UI 일관성에 탁월</li>
+              <li>재사용 가능한 컴포넌트 분류 체계 제공</li>
+            </ul></div>
+            <div class="cons"><h4>단점</h4><ul>
+              <li>UI만 다룸 — 비즈니스 로직의 책임 위치는 미해결</li>
+              <li>“이건 molecule? organism?” 분류 논쟁</li>
+              <li>단독으로는 대규모 앱에 불충분(보완재)</li>
+            </ul></div>
+          </div>
+          <p class="fit"><b>적합:</b> 디자인 시스템/공용 UI 라이브러리. Feature 기반·FSD <b>위에 겹쳐</b> UI 레이어로 사용.</p>
+        </article>
+
+        <!-- P6 -->
+        <article class="card" id="p6">
+          <div class="head">
+            <h3>Clean / Hexagonal / DDD 레이어드</h3>
+            <div class="badges"><span class="badge">엔터프라이즈</span><span class="badge">복잡 도메인</span></div>
+          </div>
+          <p class="alias">별칭: Ports &amp; Adapters · Onion · 레이어드(도메인/응용/인프라/표현)</p>
+          <pre class="tree"><span class="c"># 의존성 규칙: 안쪽(도메인)은 바깥(프레임워크)을 모른다</span>
+<span class="k">src/</span>
+  <span class="k">domain/</span>          <span class="c"># 엔터티·순수 규칙(프레임워크 무관)</span>
+  <span class="k">application/</span>     <span class="c"># 유스케이스·포트(interface)</span>
+  <span class="k">infrastructure/</span>  <span class="c"># Supabase·외부 어댑터·DI</span>
+  <span class="k">presentation/</span>    <span class="c"># Next 라우트·컴포넌트</span></pre>
+          <div class="pc">
+            <div class="pros"><h4>장점</h4><ul>
+              <li>핵심 로직이 프레임워크 독립 → 테스트 용이</li>
+              <li>엄격한 의존성 규칙으로 장기 유지보수성↑</li>
+              <li>복잡한 비즈니스 규칙·교체 가능한 인프라에 강함</li>
+            </ul></div>
+            <div class="cons"><h4>단점</h4><ul>
+              <li>보일러플레이트·간접지층(indirection) 많음</li>
+              <li>전형적 웹앱엔 과설계, 반복 속도 저하</li>
+              <li>Next의 서버/클라 경계와 매핑 설계 필요</li>
+            </ul></div>
+          </div>
+          <p class="fit"><b>적합:</b> 도메인 규칙이 무겁고 수명이 긴 엔터프라이즈. 실무에선 Feature 기반과 <b>하이브리드</b>로 자주 결합.</p>
+        </article>
+
+        <!-- P7 -->
+        <article class="card" id="p7">
+          <div class="head">
+            <h3>Screaming Architecture (철학)</h3>
+            <div class="badges"><span class="badge">개념적 지향</span></div>
+          </div>
+          <p class="alias">별칭: “구조가 프레임워크가 아니라 도메인을 외쳐야 한다” (R. C. Martin)</p>
+          <pre class="tree"><span class="c"># 폴더만 봐도 "무엇을 하는 앱"인지 보여야 한다</span>
+<span class="k">pension/</span> <span class="k">contributions/</span> <span class="k">payout/</span> <span class="k">auth/</span>
+<span class="c"># ↑ 도메인이 드러남   vs   controllers/ services/ models/ ← 프레임워크가 드러남</span></pre>
+          <div class="pc">
+            <div class="pros"><h4>장점</h4><ul>
+              <li>의도가 드러나는 구조(도메인 우선)</li>
+              <li>Feature 기반·FSD가 이 철학을 구현</li>
+            </ul></div>
+            <div class="cons"><h4>단점</h4><ul>
+              <li>구체적 명세가 아님(원칙·지향)</li>
+              <li>그 자체로는 파일 배치를 결정해주지 않음</li>
+            </ul></div>
+          </div>
+          <p class="fit"><b>적합:</b> 패턴 선택의 <b>판단 기준</b>으로. “이 폴더가 도메인을 말하나?”를 점검.</p>
+        </article>
+      </section>
+
+      <!-- MATRIX -->
+      <section id="matrix">
+        <h2>3. 비교 매트릭스</h2>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>패턴</th><th>조직 축</th><th>확장성</th><th>학습곡선</th>
+                <th>소규모 적합</th><th>Next 친화</th><th>대표 적용</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Type·Layer</td><td class="dim">파일 역할</td>
+                <td><span class="pill lvl-low">낮음</span></td><td><span class="pill lvl-high">쉬움</span></td>
+                <td><span class="pill lvl-high">우수</span></td><td><span class="pill lvl-high">높음</span></td>
+                <td class="dim">MVP·학습</td>
+              </tr>
+              <tr>
+                <td>Colocation</td><td class="dim">라우트 근접</td>
+                <td><span class="pill lvl-mid">중간</span></td><td><span class="pill lvl-high">쉬움</span></td>
+                <td><span class="pill lvl-high">우수</span></td><td><span class="pill lvl-high">네이티브</span></td>
+                <td class="dim">모든 규모 기본</td>
+              </tr>
+              <tr>
+                <td><b>Feature 기반</b></td><td class="dim">도메인/기능</td>
+                <td><span class="pill lvl-high">높음</span></td><td><span class="pill lvl-mid">중간</span></td>
+                <td><span class="pill lvl-mid">보통</span></td><td><span class="pill lvl-high">높음</span></td>
+                <td class="dim">확장형 표준</td>
+              </tr>
+              <tr>
+                <td>FSD</td><td class="dim">레이어×슬라이스</td>
+                <td><span class="pill lvl-high">매우 높음</span></td><td><span class="pill lvl-low">가파름</span></td>
+                <td><span class="pill lvl-low">과함</span></td><td><span class="pill lvl-mid">매핑 필요</span></td>
+                <td class="dim">대규모 팀</td>
+              </tr>
+              <tr>
+                <td>Atomic Design</td><td class="dim">UI 단위</td>
+                <td><span class="pill lvl-mid">UI 한정</span></td><td><span class="pill lvl-mid">중간</span></td>
+                <td><span class="pill lvl-mid">보통</span></td><td><span class="pill lvl-high">높음</span></td>
+                <td class="dim">디자인 시스템</td>
+              </tr>
+              <tr>
+                <td>Clean/Hexagonal</td><td class="dim">의존성 레이어</td>
+                <td><span class="pill lvl-high">매우 높음</span></td><td><span class="pill lvl-low">가파름</span></td>
+                <td><span class="pill lvl-low">과함</span></td><td><span class="pill lvl-mid">매핑 필요</span></td>
+                <td class="dim">엔터프라이즈</td>
+              </tr>
+              <tr>
+                <td>Screaming</td><td class="dim">도메인 가시성</td>
+                <td class="dim">—</td><td class="dim">—</td>
+                <td class="dim">—</td><td class="dim">—</td>
+                <td class="dim">판단 기준(철학)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note">셀 값은 일반적 경향이며 팀·앱 특성에 따라 달라집니다.</p>
+      </section>
+
+      <!-- DECISION -->
+      <section id="decision">
+        <h2>4. 의사결정 가이드</h2>
+        <div class="flow">
+          <div class="step"><div class="n">1</div><div>
+            <div class="q">앱이 작거나 수명이 짧은가? (프로토타입·학습 초기)</div>
+            <div class="a">→ <b>Type·Layer</b> 또는 <b>Colocation</b>으로 가볍게. 과설계 금지.</div>
+          </div></div>
+          <div class="step"><div class="n">2</div><div>
+            <div class="q">기능이 늘고 오래 갈 프로덕션인가?</div>
+            <div class="a">→ <b>Feature 기반</b>으로. <code>features/&lt;domain&gt;</code> + 단방향 의존(shared→features→app).</div>
+          </div></div>
+          <div class="step"><div class="n">3</div><div>
+            <div class="q">팀이 크고 경계를 규칙으로 강제해야 하나?</div>
+            <div class="a">→ <b>FSD</b>(린터로 import 경계 강제). Next App Router와의 매핑 규약 먼저 합의.</div>
+          </div></div>
+          <div class="step"><div class="n">4</div><div>
+            <div class="q">비즈니스 규칙이 무겁고 인프라 교체 가능성이 큰가?</div>
+            <div class="a">→ <b>Clean/Hexagonal</b> 의존성 규칙을 도메인 코어에 적용(하이브리드).</div>
+          </div></div>
+          <div class="step"><div class="n">5</div><div>
+            <div class="q">공용 UI를 체계화하고 싶은가?</div>
+            <div class="a">→ 어떤 선택이든 <b>Atomic Design</b>을 <code>components/ui</code>에 겹쳐 사용.</div>
+          </div></div>
+        </div>
+        <p class="note">
+          💡 성숙한 프론트엔드는 대개 <b>하이브리드</b>로 수렴합니다: 기능 소유권은 Feature/FSD,
+          의존 방향은 Clean Architecture, UI 단위는 Atomic Design.
+        </p>
+      </section>
+
+      <!-- RECOMMENDATION -->
+      <section id="rec">
+        <h2>5. 이 프로젝트(퇴직연금 대시보드) 권장</h2>
+        <div class="rec">
+          <h3>✅ 확정: Feature 기반 (Feature-First) 채택 완료</h3>
+          <p>
+            이 프로젝트는 <b>Feature 기반</b>을 정식 채택했습니다. 도메인 코드는
+            <code>features/pension/</code>(<code>queries·calc·labels·types·components·index</code>)에
+            응집하고, 공유 인프라는 <code>lib/</code>·<code>types/</code>에 둡니다. 외부는
+            공개 API 배럴 <code>@/features/pension</code>으로만 접근합니다.
+          </p>
+          <p style="margin-bottom:0">
+            <b>의존 방향(단방향)</b>: <code>lib/ · types/ (shared) → features/ → app/</code>.
+            <code>app/</code>은 라우팅·조립만 담당합니다. 이후 기능(<code>features/auth</code> 등)도
+            동일 규칙으로 추가하고, 공용 UI는 <code>components/ui</code>에 Atomic 성격으로 정리합니다.
+          </p>
+        </div>
+        <p class="note">
+          구조 규칙의 단일 진실 공급원은 <code>docs/ARCHITECTURE.md</code>이며,
+          <code>AGENTS.md</code>에도 명시되어 매 세션 적용됩니다.
+        </p>
+      </section>
+
+      <footer>
+        <p><b>출처</b> — 공식 문서 및 커뮤니티 자료(2025–2026):</p>
+        <ol>
+          <li>Next.js Docs — Project structure and organization (nextjs.org/docs/app/getting-started/project-structure)</li>
+          <li>bulletproof-react — project-structure.md (github.com/alan2207/bulletproof-react)</li>
+          <li>Feature-Sliced Design — 공식 문서 및 Alternatives/Clean Architecture 글 (feature-sliced.design)</li>
+          <li>“Architecting Large-Scale Next.js Applications” (dev.to/addwebsolutionpvtltd)</li>
+          <li>“Popular React Folder Structures and Screaming Architecture” (profy.dev)</li>
+          <li>“From Components to Systems: Atomic Design + Feature Slices” (codewithseb.com)</li>
+          <li>“Clean Architecture Layering in Next.js with DI” (dev.to/behnamrhp)</li>
+          <li>FSD vs Clean Architecture (philrich.dev, dev.to/skorphil)</li>
+        </ol>
+        <p class="note">
+          채택률 막대는 위 자료의 정성적 경향을 요약한 추정치이며 정량 통계가 아닙니다.
+          일부 인용 글의 수치 주장(예: 온보딩 단축률)은 개별 사례 주장으로, 본 문서는 수치를 단정하지 않습니다.
+        </p>
+      </footer>
+    </div>
+  </body>
+</html>
