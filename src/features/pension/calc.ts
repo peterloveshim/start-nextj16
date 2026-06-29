@@ -22,3 +22,13 @@ export function calcProfit(account: PensionAccount): number {
 export function sumReserve(accounts: PensionAccount[]): number {
   return accounts.reduce((total, account) => total + account.reserve, 0);
 }
+
+/** 운용상품 비중(%) 합계 */
+export function sumWeights(items: { weight: number }[]): number {
+  return items.reduce((total, item) => total + item.weight, 0);
+}
+
+/** 비중(%) → 평가금액(원) 환산. 적립금 기준 재계산(반올림). */
+export function evaluationFromWeight(reserve: number, weight: number): number {
+  return Math.round((reserve * weight) / 100);
+}

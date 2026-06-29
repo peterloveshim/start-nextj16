@@ -45,3 +45,6 @@ export type PensionAccount = {
   /** 보유 운용상품. DB형은 빈 배열 (사용자가 직접 운용하지 않음) */
   holdings: Holding[];
 };
+
+/** Server Action 반환 통일 형식(한국어 메시지). useActionState 의 state 로 쓰인다. */
+export type ActionState = { ok: boolean; message?: string };

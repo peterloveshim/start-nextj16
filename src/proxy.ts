@@ -20,7 +20,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   return NextResponse.next();
 }
 
-// route group (dashboard) 의 실제 경로 '/' 와 '/accounts/*' 만 보호.
+// route group (dashboard) 의 실제 경로 '/', '/accounts/*', '/settings' 보호.
 export const config = {
-  matcher: ["/", "/accounts/:path*"],
+  matcher: ["/", "/accounts/:path*", "/settings"],
 };

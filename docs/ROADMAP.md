@@ -86,13 +86,13 @@
 
 **학습 목표**: 서버 액션으로 데이터를 변경하고, 폼 검증과 낙관적 UI를 구성한다.
 
-- [ ] Server Action 으로 가입자 정보 수정 / 운용상품 변경
-- [ ] React Hook Form + Zod 서버사이드 검증
-- [ ] `useActionState` 로 액션 상태·에러 처리
-- [ ] `useOptimistic` 으로 낙관적 업데이트
-- [ ] 액션 후 `revalidateTag` 로 캐시 갱신 연동
-- [ ] 통일된 에러 응답 형식 + 한국어 에러 메시지
-- [ ] `pnpm typecheck && pnpm lint` 통과 확인
+- [x] Server Action 으로 가입자 정보 수정 / 운용상품 변경
+- [x] React Hook Form + Zod 서버사이드 검증
+- [x] `useActionState` 로 액션 상태·에러 처리
+- [x] `useOptimistic` 으로 낙관적 업데이트
+- [x] 액션 후 `revalidateTag` 로 캐시 갱신 연동 (updateTag 채택)
+- [x] 통일된 에러 응답 형식 + 한국어 에러 메시지
+- [x] `pnpm typecheck && pnpm lint` 통과 확인
 
 **산출물**: 운용상품 변경 폼 + 가입자 정보 수정 폼 (검증·낙관적 UI 포함)
 
@@ -145,10 +145,10 @@
 
 ## 진행 현황
 
-- **완료**: Phase 0(툴링·Supabase 연결) · Phase 1(도메인·라우팅) · **Phase 2(RSC·데이터페칭·캐싱·PPR)** · **Phase 4 슬라이스 1(Mock OIDC 로그인)** · **Phase 4 슬라이스 2(가입·본인확인·CI/DI·비대면 실명확인)** · Feature 기반 아키텍처 채택 · 소스 루트 `src/` 이전 · 학습 문서 01~09
-- **현재 위치**: **열린 작업 갈래** — ① **슬라이스 3**(RBAC·본인계좌 RLS·per-subscriber 캐시·세션갱신) · ② Phase 3(Server Actions·폼) · ③ Phase 5(테스트·배포)
+- **완료**: Phase 0(툴링·Supabase 연결) · Phase 1(도메인·라우팅) · **Phase 2(RSC·데이터페칭·캐싱·PPR)** · **Phase 3(Server Actions·폼·useActionState·useOptimistic·updateTag)** · **Phase 4 슬라이스 1(Mock OIDC 로그인)** · **Phase 4 슬라이스 2(가입·본인확인·CI/DI·비대면 실명확인)** · Feature 기반 아키텍처 채택 · 소스 루트 `src/` 이전 · 학습 문서 01~10
+- **현재 위치**: **열린 작업 갈래** — ① **슬라이스 3**(RBAC·본인계좌 RLS·per-subscriber 캐시·세션갱신) · Phase 5(테스트·배포)
 - **진행 방식**: Phase 단위로 ①문서 재확인 → ②개념 설명 → ③예제 구현 → ④검증 → ⑤체크리스트 갱신 → ⑥다음 단계 합의. 인증 슬라이스는 subagent-driven-development 로 TDD 실행.
-- **학습 문서 진행**: 01~09 완료(06 캐싱, 08 Mock OIDC 로그인, 09 Mock 가입·CI/DI·실명확인 포함).
+- **학습 문서 진행**: 01~10 완료(06 캐싱, 08 Mock OIDC 로그인, 09 Mock 가입·CI/DI·실명확인, 10 Server Actions·폼 포함).
 
 #### Phase 2 진행 메모 (데이터페칭 완료분)
 
@@ -159,6 +159,17 @@
 - **타입**: `src/types/supabase.ts` 실제 스키마로 재생성 완료.
 - **조회**: `queries.ts` → `await createServerClient()` + 중첩 `select`(N+1 방지) + `.order()` + snake→camel 매핑. `server-only` 의존성 추가됨.
 - **검증**: `pnpm typecheck && pnpm lint` + `pnpm build` + 런타임 렌더(시드 값 출력) 통과.
+
+### ✅ Phase 3 — Server Actions·폼 (완료)
+
+- **구현 파일**: `src/features/pension/actions.ts`(updateSubscriberAction·updateHoldingWeightsAction, getSession+session.sub+updateTag) + `src/features/pension/schema.ts`(updateSubscriberSchema·updateWeightsSchema 공유) + `src/features/pension/mutations.ts`(writeSubscriber·writeHoldingWeights, service_role+subscriber_id 소유권 확인, server-only) + `src/features/pension/components/SubscriberEditForm.tsx`(useActionState+RHF+zodResolver) + `src/features/pension/components/HoldingWeightEditor.tsx`(useOptimistic+useTransition+router.refresh).
+- **테스트**: Vitest **42/42 통과**.
+- **RHF + zodResolver**: 클라이언트 검증(UX)은 RHF+zodResolver(updateSubscriberSchema)로 즉시 에러 표시 → 통과 시만 서버 액션 호출. 클라·서버가 같은 스키마를 공유해 계약 자동 동기화.
+- **useActionState / useOptimistic**: `updateSubscriberAction`은 FormData 시그니처 + `useActionState([state, formAction, isPending])`. `updateHoldingWeightsAction`은 객체 인자 + `startTransition(async () => { setOptimistic(draft); result = await action; if (ok) router.refresh(); })` — 트랜지션 종료 시 자동 롤백.
+- **updateTag(read-your-own-writes) vs Phase2 revalidateTag**: 액션 안에서 `updateTag("subscriber"|"accounts"|"account-{id}")` — 같은 요청 내 즉시 캐시 무효화. Phase 2 Route Handler의 `revalidateTag(tag, 'max')`(SWR)와 달리 폼 저장 직후 신선값 보장.
+- **service_role 쓰기 + session.sub 범위**: `mutations.ts`는 `import "server-only"` + `createServiceClient()`(RLS 우회). 호출자(액션)가 `session.sub`를 넘겨 DB 레벨 소유권(`subscriber_id` 필터)을 확인. 클라이언트 전달 ID는 불신.
+- **학습 문서**: `docs/learning/10-server-actions-forms.html` + `index.html` 목차 10 "완료".
+- **정직성**: 자동 게이트 전부 통과(Vitest 42/42, typecheck, lint, build with `/settings`·`/accounts/[accountId]` ◐ PPR) + 런타임 proxy 보호 확인(`/settings`·`/accounts` 미인증 → 307 `/login`). 로그인 후 폼 저장→updateTag 반영·useOptimistic UI는 사용자 수동 브라우저 스모크 필요(브라우저 익스텐션 미연결).
 
 ### ✅ Phase 2 — 캐싱 (완료)
 
@@ -195,7 +206,7 @@
 
 ### ▶ 다음 세션 재개 지점 (슬라이스 3 — RBAC·본인계좌 RLS·세션갱신)
 
-- **다음 갈래**: ① **슬라이스 3**(RBAC 가입자/관리자 권한 분리·RLS `auth.uid()` 본인계좌 필터·per-subscriber 캐시 재설계·세션 갱신) · ② Phase 3(Server Actions·폼) · ③ Phase 5(테스트·배포).
+- **다음 갈래**: ① **슬라이스 3**(RBAC 가입자/관리자 권한 분리·RLS `auth.uid()` 본인계좌 필터·per-subscriber 캐시 재설계·세션 갱신) · ② Phase 5(테스트·배포).
 - **슬라이스 3 핵심 과제**: Phase 2 `use cache` 경로를 가입자별 캐시 키로 재설계해야 RLS와 캐시가 충돌하지 않음.
 
 > 재개 시: 이 문서 + `docs/ARCHITECTURE.md`(구조 규칙) + `AGENTS.md`(매 세션 자동 로드)를 먼저 확인.
