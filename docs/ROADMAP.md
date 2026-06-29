@@ -107,10 +107,10 @@
 
 - [x] 로그인/로그아웃 — (A안) Supabase Auth 대신 **자체 Mock IdP + `jose` JWT 세션**(httpOnly 쿠키)로 구현
 - [x] 서버에서 토큰 재검증 — (A안) `getUser()` 대신 **`verifySessionToken`(jose)** 로 세션 JWT 검증
-- [x] **`proxy.ts` 보호** — Next 16 proxy(nodejs 고정)에서 세션 JWT 검증, 미인증 시 리다이렉트 (세션 *갱신*은 후속)
-- [x] route 보호 (미인증 시 `/login` 리다이렉트) — `matcher: ["/", "/accounts/:path*"]`
-- [ ] RBAC: 가입자 / 관리자 권한 분리 — **슬라이스 3/후속**
-- [ ] RLS 정책으로 "본인 계좌만 조회" 보장 — **슬라이스 3**(A안은 `auth.uid()` 미사용 → 서버측 `subscriber_id` 필터로 시뮬; per-subscriber 캐시 재설계 동반)
+- [x] **`proxy.ts` 보호** — Next 16 proxy(nodejs 고정)에서 세션 JWT 검증, 미인증 시 리다이렉트 + sliding 세션 갱신(슬라이스 3)
+- [x] route 보호 (미인증 시 `/login` 리다이렉트) — `matcher: ["/", "/accounts/:path*", "/settings", "/admin"]`
+- [x] RBAC: 가입자 / 관리자 권한 분리 — **슬라이스 3 완료** (JWT role 클레임 + proxy /admin 게이트 + 페이지 재확인)
+- [x] RLS 정책으로 "본인 계좌만 조회" 보장 — **슬라이스 3 완료**(A안: `auth.uid()` 미사용 → `getAccounts(subscriberId)` 서버 필터 + per-subscriber 캐시 키 재설계)
 - [x] `pnpm typecheck && pnpm lint` (+ `pnpm test` + `pnpm build` + 런타임 플로) 통과 확인
 
 **산출물(슬라이스 1)**: 간편인증(가상) 로그인 → 본인 식별(CI→subscriber) → 세션 발급 → 보호된 대시보드에 로그인 사용자 표시 + 로그아웃
@@ -145,10 +145,10 @@
 
 ## 진행 현황
 
-- **완료**: Phase 0(툴링·Supabase 연결) · Phase 1(도메인·라우팅) · **Phase 2(RSC·데이터페칭·캐싱·PPR)** · **Phase 3(Server Actions·폼·useActionState·useOptimistic·updateTag)** · **Phase 4 슬라이스 1(Mock OIDC 로그인)** · **Phase 4 슬라이스 2(가입·본인확인·CI/DI·비대면 실명확인)** · Feature 기반 아키텍처 채택 · 소스 루트 `src/` 이전 · 학습 문서 01~10
-- **현재 위치**: **열린 작업 갈래** — ① **슬라이스 3**(RBAC·본인계좌 RLS·per-subscriber 캐시·세션갱신) · Phase 5(테스트·배포)
+- **완료**: Phase 0(툴링·Supabase 연결) · Phase 1(도메인·라우팅) · **Phase 2(RSC·데이터페칭·캐싱·PPR)** · **Phase 3(Server Actions·폼·useActionState·useOptimistic·updateTag)** · **Phase 4 종료(슬라이스 1 Mock OIDC 로그인 + 슬라이스 2 가입·CI/DI·실명확인 + 슬라이스 3 RBAC·본인계좌·세션갱신)** · Feature 기반 아키텍처 채택 · 소스 루트 `src/` 이전 · 학습 문서 01~11
+- **현재 위치**: **Phase 5(테스트·배포)**
 - **진행 방식**: Phase 단위로 ①문서 재확인 → ②개념 설명 → ③예제 구현 → ④검증 → ⑤체크리스트 갱신 → ⑥다음 단계 합의. 인증 슬라이스는 subagent-driven-development 로 TDD 실행.
-- **학습 문서 진행**: 01~10 완료(06 캐싱, 08 Mock OIDC 로그인, 09 Mock 가입·CI/DI·실명확인, 10 Server Actions·폼 포함).
+- **학습 문서 진행**: 01~11 완료(06 캐싱, 08 Mock OIDC 로그인, 09 Mock 가입·CI/DI·실명확인, 10 Server Actions·폼, 11 인가·RBAC·세션갱신 포함).
 
 #### Phase 2 진행 메모 (데이터페칭 완료분)
 
@@ -204,10 +204,21 @@
 - **검증**: 자동 게이트 전부 통과(Vitest 32/32, typecheck, lint, build with `/signup` ◐ PPR) + 런타임 `GET /signup` 1·2단계 렌더 확인. 액션→DB→세션 UI E2E(브라우저 스모크)는 수동 확인 필요(브라우저 익스텐션 미연결·DB쓰기 가드레일).
 - **학습 문서**: `docs/learning/09-mock-fintech-signup.html` + `index.html` 목차 09 "완료".
 
-### ▶ 다음 세션 재개 지점 (슬라이스 3 — RBAC·본인계좌 RLS·세션갱신)
+### ✅ 인증 슬라이스 3 — RBAC·본인계좌·세션갱신 (완료) · Phase 4 종료
 
-- **다음 갈래**: ① **슬라이스 3**(RBAC 가입자/관리자 권한 분리·RLS `auth.uid()` 본인계좌 필터·per-subscriber 캐시 재설계·세션 갱신) · ② Phase 5(테스트·배포).
-- **슬라이스 3 핵심 과제**: Phase 2 `use cache` 경로를 가입자별 캐시 키로 재설계해야 RLS와 캐시가 충돌하지 않음.
+- **구현 파일**: `src/features/pension/queries.ts`(getAccounts(subscriberId)·getSubscriberById — per-subscriber 캐시 키, 서명 재설계) + `src/features/pension/admin.ts`(getAllSubscribersWithAccounts, service_role+import "server-only") + `src/app/(dashboard)/admin/page.tsx`(AdminTable — getSession()+role 재확인, 방어 심도) + `src/app/(dashboard)/accounts/[accountId]/page.tsx`(account.subscriberId !== session.sub 소유권 확인) + `src/proxy.ts`(role 게이트 /admin + shouldRefreshSession sliding 갱신) + `src/features/auth/jwt.ts`(shouldRefreshSession 순수 함수, admin role 왕복 검증).
+- **다중 사용자 IdP**: 3인(김퇴직·이영희·관리자) — `MOCK_IDP_USERS`에서 role별 분기 관찰 가능.
+- **per-subscriber 캐시**: `getAccounts(subscriberId)` 인자 → 캐시 키 사용자별 분리. 세션은 캐시 밖 호출자(페이지)에서. `cacheTag("accounts", \`accounts-${subscriberId}\`)`.
+- **RBAC**: JWT 클레임 `role`("member"|"admin") + proxy `/admin` 게이트(member → redirect /) + 페이지 재확인(getSession()+role — defense-in-depth). 관리자 쿼리는 `service_role` + `import "server-only"`.
+- **sliding 세션**: proxy가 만료까지 임계값(15분) 이내인 유효 세션을 재서명(동일 클레임, 1h). `shouldRefreshSession` 순수 함수. `secure: NODE_ENV === "production"` 조건부 쿠키.
+- **테스트**: Vitest **47/47 통과**(shouldRefreshSession 경계 케이스 3개 + admin role JWT 왕복 포함).
+- **학습 문서**: `docs/learning/11-authz-rls-rbac-session.html` + `index.html` 목차 11 "완료".
+- **정직성**: 자동 게이트 전부 통과(Vitest 47/47, typecheck, lint, build with `/admin`·`/`·`/accounts/[accountId]`·`/settings` ◐ PPR) + 런타임 proxy 보호(`/admin`·`/settings`·`/`·`/accounts` 미인증 → 307 `/login`). 다중 사용자 로그인 분기(이영희 본인 계좌만·member→/admin 차단·관리자 전체 조회·sliding 갱신 UI)는 사용자 수동 브라우저 스모크 필요(브라우저 익스텐션 미연결).
+- **Phase 4 종료**: 슬라이스 1(Mock OIDC 로그인) + 슬라이스 2(가입·본인확인·CI/DI·실명확인) + 슬라이스 3(RBAC·본인계좌·세션갱신) 모두 완료.
+
+### ▶ 다음 세션 재개 지점 (Phase 5 — 테스트·배포)
+
+- **다음 갈래**: Phase 5 — 핵심 플로우 Playwright E2E + `next/image` 최적화 + 프로덕션 빌드 점검.
 
 > 재개 시: 이 문서 + `docs/ARCHITECTURE.md`(구조 규칙) + `AGENTS.md`(매 세션 자동 로드)를 먼저 확인.
 > 검증 명령은 항상 `pnpm typecheck && pnpm lint`(+ 필요 시 `pnpm build`). `.env.local`에 Supabase 키 설정됨(연결 검증 완료).

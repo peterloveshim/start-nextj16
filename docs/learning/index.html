@@ -148,6 +148,16 @@
         <span class="st done">완료</span>
       </a>
 
+      <a class="lesson" href="11-authz-rls-rbac-session.html">
+        <div class="no">11</div>
+        <div>
+          <div class="ttl">인가 — 본인 계좌·RBAC·세션 갱신</div>
+          <div class="dsc">A안에서 auth.uid() RLS가 미작동하는 현실과 서버 필터 격리의 한계, per-subscriber 캐시 키(subscriberId 인자→캐시 키 분리·세션은 캐시 밖), RBAC(JWT role 클레임·proxy /admin 게이트·서버 컴포넌트 재확인·방어 심도), 계좌 소유권 확인(getAccountById 캐시 후 페이지에서 session.sub 대조), sliding 세션(shouldRefreshSession 순수 함수·proxy 재서명·secure 쿠키). 3인 IdP(김퇴직·이영희·관리자)로 역할 분기 관찰.</div>
+          <div class="tags"><span class="badge k">슬라이스 3 완료</span><span class="badge">RBAC</span><span class="badge">per-subscriber 캐시</span><span class="badge">sliding 세션</span></div>
+        </div>
+        <span class="st done">완료</span>
+      </a>
+
       <footer>
         start-nextjs16 · 학습 문서 시리즈 · 개발 단계마다 갱신됨
       </footer>
