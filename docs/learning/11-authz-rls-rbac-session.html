@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>11 · 인가 — 본인 계좌·RBAC·세션 갱신</title>
+    <link rel="stylesheet" href="assets/style.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <a class="home" href="index.html">← 학습 목차</a>
+      <span class="numtag">11</span>
+      <span class="kicker">인가 · RLS 정직성 · per-subscriber 캐시 · RBAC · sliding 세션</span>
+      <h1>인가 — 본인 계좌·RBAC·세션 갱신</h1>
+      <p class="lead">
+        슬라이스 3는 <b>인증된 사용자가 무엇을 볼 수 있는지</b>를 제어한다.
+        A안(자체 JWT 세션)에서 Supabase의 <code>auth.uid()</code> RLS가 동작하지 않는 현실을 직시하고,
+        <b>서버 쿼리 필터로 격리를 대체</b>한다. <code>use cache</code> 함수에 <code>subscriberId</code>를
+        인자로 전달해 사용자별 캐시를 분리하고, JWT 클레임의 <code>role</code>로 <code>/admin</code>을 게이트한다.
+        그리고 proxy가 만료 임박 토큰을 재서명해 <b>sliding 세션</b>을 유지한다.
+        슬라이스 1(<a href="08-mock-fintech-auth.html">문서 08</a>)의 로그인·세션과
+        Phase 3(<a href="10-server-actions-forms.html">문서 10</a>)의 쓰기 인가를 확장한다.
+      </p>
+      <div class="meta">
+        <span>🎯 RLS 정직성 · per-subscriber 캐시 키 · RBAC defense-in-depth · sliding 재서명</span>
+        <span>🧩 queries.ts · proxy.ts · jwt.ts · admin.ts · accounts/[accountId]/page.tsx</span>
+      </div>
+
+      <h2>1. 이번 슬라이스 범위 — 무엇을 구현했나</h2>
+      <p>
+        슬라이스 1이 "로그인해서 세션을 발급"했다면, 슬라이스 3는 세션을 들고 실제로
+        <b>접근 가능한 범위를 제한</b>한다. 네 가지 독립된 문제를 각각 해결했다.
+      </p>
+      <div class="kv">
+        <div>RLS 한계 인식</div>
+        <div>A안(자체 JWT) 에서 <code>auth.uid()</code>는 미작동. 임시 정책 <code>using(true)</code>(Phase 2)가 그대로 —
+          서버 쿼리 <code>.eq("subscriber_id", subscriberId)</code> 필터가 격리를 전담.</div>
+        <div>per-subscriber 캐시</div>
+        <div><code>getAccounts(subscriberId)</code> 에 <code>subscriberId</code>를 인자로 전달 → 캐시 키 사용자별 분리.
+          Phase 2의 전역 캐시 경로를 재설계. Phase 4 경고(Phase 2 메모의 ⚠️)를 이제 해소.</div>
+        <div>RBAC</div>
+        <div>JWT 클레임 <code>role</code>("member" | "admin") + proxy <code>/admin</code> 게이트 + 페이지 재확인(방어 심도).
+          다중 사용자 IdP(김퇴직·이영희·관리자)로 역할 분기 관찰 가능.</div>
+        <div>sliding 세션</div>
+        <div>proxy가 만료까지 <code>SESSION_REFRESH_THRESHOLD_SEC</code> 이내인 세션을 재서명·쿠키 갱신.
+          <code>shouldRefreshSession</code>은 순수 함수 → Vitest로 단위 테스트.</div>
+        <div>계좌 소유권 확인</div>
+        <div><code>/accounts/[accountId]</code> 페이지에서 <code>getSession()</code> + <code>account.subscriberId !== session.sub</code> 검사.
+          관리자는 예외 허용. proxy가 막지 못하는 직접 접근을 서버 컴포넌트에서 차단.</div>
+      </div>
+
+      <h2>2. RLS 정직성 — A안의 격리 한계를 솔직히</h2>
+      <p>
+        Supabase는 <code>auth.uid()</code>를 기반으로 Row Level Security 정책을 걸어
+        <b>DB 레벨에서 행 단위로 접근을 제한</b>한다. 그러나 이 프로젝트의 A안 인증은
+        자체 JWT 세션이라 Supabase Auth를 거치지 않는다.
+        따라서 <code>auth.uid()</code>는 항상 <code>null</code>이며, <code>auth.uid() = id</code> 형태의 RLS 정책은 미작동한다.
+      </p>
+      <div class="grid cols-2">
+        <div class="card">
+          <h3 style="margin-top:0">Supabase Auth 기반 RLS (정석)</h3>
+          <p class="muted" style="font-size:13.5px">
+            <code>auth.uid()</code>가 로그인 사용자의 UUID를 반환하고,
+            정책 <code>using (subscriber_id = auth.uid())</code>가 DB가 직접 행을 필터한다.
+            서버 쿼리에서 필터를 빠뜨려도 RLS가 최후 방어선이 된다.
+            <b>이 프로젝트의 A안에서는 이 경로가 닫혀 있다.</b>
+          </p>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">A안 — 서버 필터가 격리를 전담</h3>
+          <p class="muted" style="font-size:13.5px">
+            Phase 2의 임시 정책 <code>using(true)</code>가 아직 남아 있다.
+            즉 DB는 인증된 모든 서비스 키 요청에 전체 행을 열어준다.
+            <code>getAccounts(subscriberId)</code>의 <code>.eq("subscriber_id", subscriberId)</code>가
+            <b>유일한 격리 수단</b>이다. 이 필터를 빠뜨리면 방어선이 없다.
+          </p>
+        </div>
+      </div>
+      <pre class="tree"><span class="c">── RLS 정직성 비교 ──────────────────────────────────────────────────────</span>
+
+  [정석 — Supabase Auth]
+  DB 정책: CREATE POLICY "본인 계좌만"
+             ON pension_accounts FOR SELECT
+             USING (subscriber_id = <span class="g">auth.uid()</span>);
+
+  서버 쿼리: supabase.from("pension_accounts").select(...)
+             <span class="c">← 필터 없어도 DB가 차단</span>
+
+  [A안 — 자체 JWT, 현재 상태]
+  DB 정책: using(true)  <span class="r">← Phase 2 임시, 전 사용자 열람 가능</span>
+
+  서버 쿼리: supabase.from("pension_accounts").select(...)
+             .<span class="k">eq("subscriber_id", subscriberId)</span>   <span class="c">← 이 줄이 유일한 격리 수단</span>
+
+  한계: .eq 를 빠뜨리면 다른 가입자의 계좌가 노출됨.
+       A안을 유지하는 한 서버 필터 누락이 보안 취약점이 됨.</pre>
+      <div class="callout warn">
+        <span class="t">A안 격리 약속 — 누락 시 방어선 없음</span>
+        실제 <code>auth.uid()</code> RLS라면 서버 코드 버그가 있어도 DB가 차단한다.
+        A안에서는 코드 리뷰·테스트로 <code>.eq("subscriber_id", subscriberId)</code>가 절대 빠지지 않도록 보장해야 한다.
+        <b>Supabase Auth 마이그레이션 시 임시 정책을 즉시 교체</b>할 것.
+      </div>
+      <pre class="code"><span class="c">// src/features/pension/queries.ts — 서버 필터가 격리를 전담하는 실제 코드</span>
+export async function <span class="k">getAccounts</span>(
+  <span class="g">subscriberId: string</span>,   <span class="c">// 세션에서 꺼낸 sub. 캐시 밖에서 전달됨.</span>
+  type?: PensionType,
+): Promise&lt;PensionAccount[]&gt; {
+  "use cache";
+  cacheLife(<span class="f">"hours"</span>);
+  cacheTag(<span class="f">"accounts"</span>, <span class="f">`accounts-${subscriberId}`</span>);  <span class="c">// 사용자별 태그</span>
+
+  <span class="k">const</span> supabase = createCacheableClient();
+  let query = supabase
+    .from(<span class="f">"pension_accounts"</span>)
+    .select(ACCOUNT_SELECT)
+    .<span class="k">eq</span>(<span class="f">"subscriber_id"</span>, <span class="g">subscriberId</span>)   <span class="c">// ← A안의 유일한 격리 수단</span>
+    .order(<span class="f">"opened_at"</span>, { ascending: true });
+  ...
+}</pre>
+
+      <h2>3. per-subscriber 캐시 키 — 세션은 캐시 밖에서</h2>
+      <p>
+        Phase 2에서 <code>getAccounts()</code>는 인자 없이 전체 가입자 계좌를 가져왔고,
+        <code>use cache</code> 함수 안에서 <code>cookies()</code>를 호출하는 방식은 쓸 수 없었다.
+        슬라이스 3는 이 문제를 근본적으로 해결한다 —
+        <b>세션을 캐시 밖에서 꺼내고 식별자만 캐시 함수 인자로 전달</b>한다.
+      </p>
+      <div class="callout info">
+        <span class="t">왜 cookies()를 'use cache' 안에서 쓸 수 없나?</span>
+        <code>use cache</code> 함수는 Next.js가 캐시 엔트리를 직렬화·저장할 수 있어야 한다.
+        <code>cookies()</code>는 요청별로 달라지는 동적 값이라 캐시 키의 일부가 될 수 없다.
+        세션 쿠키를 함수 안에서 읽으면 Next.js가 빌드·런타임에서 오류를 낸다.
+        <b>해법</b>: 캐시 함수 밖(페이지나 레이아웃)에서 <code>getSession()</code>으로 세션을 꺼내고,
+        <code>session.sub</code>만 인자로 넘긴다.
+      </div>
+      <pre class="tree"><span class="c">── per-subscriber 캐시 아키텍처 ─────────────────────────────────────────</span>
+
+  [페이지 / 레이아웃 — 캐시 밖]
+  <span class="k">const</span> session = await <span class="g">getSession()</span>;          <span class="c">// cookies() 호출 — 캐시 밖 OK</span>
+  if (!session) redirect(<span class="f">"/login"</span>);
+
+  <span class="k">const</span> accounts = await <span class="g">getAccounts</span>(<span class="k">session.sub</span>); <span class="c">// sub 만 인자로 전달</span>
+
+  [getAccounts("subscriber-001") — 'use cache' 안]
+  인자: <span class="f">"subscriber-001"</span>
+  캐시 키: [함수 위치 해시] + <span class="f">"subscriber-001"</span>   <span class="c">// 사용자별 독립 엔트리</span>
+  태그: <span class="g">"accounts"</span>, <span class="g">`accounts-subscriber-001`</span>
+
+  [getAccounts("subscriber-002")]
+  캐시 키: [함수 위치 해시] + <span class="f">"subscriber-002"</span>   <span class="c">// 완전히 다른 엔트리</span>
+  태그: <span class="g">"accounts"</span>, <span class="g">`accounts-subscriber-002`</span>
+
+  <span class="c">── getAccountById 는 다르다 ────────────────────────────────────────────</span>
+  [getAccountById("account-abc") — 'use cache' 안]
+  캐시 키: [함수 위치 해시] + <span class="f">"account-abc"</span>
+  태그: <span class="g">"accounts"</span>, <span class="g">`account-account-abc`</span>
+  → 세션 정보 없음 — 소유권 확인은 <span class="k">페이지</span>에서 getSession()으로 처리</pre>
+      <div class="grid cols-2">
+        <div class="card">
+          <h3 style="margin-top:0"><code>getAccounts(subscriberId)</code> — 목록</h3>
+          <p class="muted" style="font-size:13.5px">
+            <code>subscriberId</code>가 인자이자 캐시 키의 일부. 두 태그를 동시에 단다:
+            <code>"accounts"</code>(전체 계좌 무효화용) +
+            <code>`accounts-${subscriberId}`</code>(특정 사용자만 무효화용).
+            <a href="06-caching.html">Phase 2 캐싱(문서 06)</a>에서 쓴 <code>cacheTag</code>와 같은 API,
+            인자 패턴만 추가됐다.
+          </p>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0"><code>getAccountById(accountId)</code> — 단건</h3>
+          <p class="muted" style="font-size:13.5px">
+            <code>accountId</code>로만 키가 잡힌다. 세션이 캐시 키에 없으니
+            소유권을 캐시 안에 구워 넣을 수 없다.
+            페이지(<code>AccountDetail</code>)에서 캐시 조회 후 <code>getSession()</code>을 호출해
+            <code>account.subscriberId !== session.sub</code>를 검사한다.
+            캐시와 인가 책임이 분리된 것이 의도적인 설계다.
+          </p>
+        </div>
+      </div>
+      <pre class="code"><span class="c">// src/features/pension/queries.ts — 두 캐시 함수 태그 비교</span>
+
+export async function <span class="k">getSubscriberById</span>(subscriberId: string) {
+  "use cache";
+  cacheLife(<span class="f">"hours"</span>);
+  <span class="c">// 공유 태그 + 사용자별 태그</span>
+  cacheTag(<span class="f">"subscriber"</span>, <span class="f">`subscriber-${subscriberId}`</span>);
+  ...
+}
+
+export async function <span class="k">getAccounts</span>(subscriberId: string, type?: PensionType) {
+  "use cache";
+  cacheLife(<span class="f">"hours"</span>);
+  <span class="c">// "accounts": 전체 계좌 무효화(updateTag("accounts"))에 반응</span>
+  <span class="c">// `accounts-${subscriberId}`: 특정 사용자만 핀포인트 무효화 가능</span>
+  cacheTag(<span class="f">"accounts"</span>, <span class="f">`accounts-${subscriberId}`</span>);
+  ...
+  .<span class="k">eq</span>(<span class="f">"subscriber_id"</span>, subscriberId)  <span class="c">// 캐시 키 = 격리 수단을 동시에 해결</span>
+  ...
+}
+
+export async function <span class="k">getAccountById</span>(accountId: string) {
+  "use cache";
+  <span class="c">// accountId 만 캐시 키에 포함 — 세션 미포함 (의도적)</span>
+  cacheTag(<span class="f">"accounts"</span>, <span class="f">`account-${accountId}`</span>);
+  ...
+}</pre>
+      <div class="callout info">
+        <span class="t">Phase 2 캐싱 경고 해소</span>
+        Phase 2 메모의 ⚠️ — "<code>createCacheableClient</code> + 본인 계좌 조회에 이 캐시 경로 금지"는
+        가입자 식별자를 인자로 받지 않는 전역 캐시 함수를 지칭했다.
+        슬라이스 3에서 <code>getAccounts(subscriberId)</code>로 서명을 바꾸면서 경고가 해소됐다.
+        <a href="06-caching.html">문서 06 캐싱</a>의 <code>cacheTag</code> 패턴을 그대로 재사용하되,
+        사용자 식별자가 인자·태그 양쪽에 들어가는 것이 핵심 변경점이다.
+      </div>
+
+      <h2>4. RBAC — 역할을 클레임에 싣고 방어 심도를 쌓는다</h2>
+      <p>
+        역할 기반 접근 제어(RBAC)를 구현하는 방법은 여러 가지다.
+        이 프로젝트는 <b>JWT 세션 클레임에 역할을 싣고</b>, proxy에서 1차로 막은 뒤
+        페이지에서 다시 확인하는 <b>방어 심도(defense-in-depth)</b> 전략을 택한다.
+      </p>
+      <div class="kv">
+        <div>역할 정의</div>
+        <div><code>"member"</code>(일반 가입자) · <code>"admin"</code>(관리자). <code>SessionClaims.role</code> 타입에 유니언으로 고정.<br />
+          <code>role</code>이 누락된 토큰은 <code>verifySessionToken</code>이 <code>undefined</code>를 반환 → 세션 무효.</div>
+        <div>역할 주입 위치</div>
+        <div>OIDC 콜백에서 subscriber DB 행의 <code>role</code> 컬럼을 읽어 <code>SessionClaims</code>에 포함. <code>signSessionToken</code>이 JWT에 서명할 때 payload에 넣는다.</div>
+        <div>proxy 1차 게이트</div>
+        <div><code>request.nextUrl.pathname.startsWith("/admin")</code> + <code>claims.role !== "admin"</code> → <code>/</code>로 리다이렉트.<br />
+          proxy가 막는 라우트: <code>/</code>·<code>/accounts/:path*</code>·<code>/settings</code>·<code>/admin</code>.</div>
+        <div>페이지 재확인</div>
+        <div><code>AdminTable</code>(서버 컴포넌트)에서 <code>getSession()</code> → <code>session.role !== "admin"</code>이면 접근 거부 메시지 반환.
+          proxy를 우회한 직접 POST·서버 컴포넌트 직접 fetch에도 방어.</div>
+        <div>다중 사용자 IdP</div>
+        <div>3명: 김퇴직(member) · 이영희(member) · 관리자(admin). 동일 IdP에서 <code>role</code>이 다른 세션을 발급해 분기 관찰 가능.</div>
+      </div>
+      <pre class="tree"><span class="c">── RBAC 흐름 다이어그램 ─────────────────────────────────────────────────</span>
+
+  브라우저 → GET /admin
+       │
+       ▼
+  proxy.ts (<span class="c">nodejs 런타임, Next 16</span>)
+       │
+       ├─ verifySessionToken() → claims
+       │       │ 실패(만료·서명 불일치·role 누락) → redirect /login
+       │       │
+       │       └─ claims.role === "member" → redirect /          <span class="c">← RBAC 1차 게이트</span>
+       │           claims.role === "admin"  → NextResponse.next()
+       │
+       ▼
+  AdminPage (서버 컴포넌트)
+       └─ &lt;Suspense&gt; → AdminTable (서버 컴포넌트)
+               │
+               ├─ getSession() → session
+               │       │ null  → "관리자만 접근" 메시지      <span class="c">← RBAC 2차 재확인</span>
+               │       │ role ≠ "admin" → "관리자만 접근"   <span class="c">← defense-in-depth</span>
+               │
+               └─ getAllSubscribersWithAccounts()  <span class="c">← 통과 시만 실행</span>
+                     service_role 클라이언트 (RLS 우회, 전체 조회)
+                     <span class="c">캐시 없음 — 관리자 목록은 실시간</span></pre>
+      <pre class="code"><span class="c">// src/proxy.ts — RBAC 게이트</span>
+<span class="k">const</span> claims = token ? await <span class="g">verifySessionToken</span>(token, secret) : undefined;
+
+if (!claims) {
+  <span class="c">// 미인증 → /login</span>
+  <span class="k">const</span> url = request.nextUrl.clone();
+  url.pathname = <span class="f">"/login"</span>;
+  return NextResponse.redirect(url);
+}
+
+<span class="c">// RBAC: /admin 은 관리자만. member 는 대시보드로.</span>
+if (request.nextUrl.pathname.startsWith(<span class="f">"/admin"</span>) &amp;&amp; claims.role !== <span class="f">"admin"</span>) {
+  return NextResponse.redirect(new URL(<span class="f">"/"</span>, request.url));
+}</pre>
+      <pre class="code"><span class="c">// src/app/(dashboard)/admin/page.tsx — 서버 컴포넌트 재확인 (defense-in-depth)</span>
+async function <span class="k">AdminTable</span>(): Promise&lt;React.ReactElement&gt; {
+  <span class="k">const</span> session = await <span class="g">getSession</span>();          <span class="c">// proxy 불신 — 독립 재검증</span>
+  if (!session || session.role !== <span class="f">"admin"</span>) {
+    return &lt;p className=<span class="f">"text-sm text-red-600"</span>&gt;관리자만 접근할 수 있습니다.&lt;/p&gt;;
+  }
+  <span class="k">const</span> rows = await <span class="g">getAllSubscribersWithAccounts</span>();  <span class="c">// 통과 후에만 실행</span>
+  ...
+}</pre>
+      <div class="callout good">
+        <span class="t">관리자 쿼리가 service_role을 쓰는 이유</span>
+        <code>getAllSubscribersWithAccounts()</code>는 <b>전체 가입자</b>를 조회한다. 현재 RLS는
+        <code>using(true)</code>라 <code>service_role</code> 없이도 읽히지만, 함수에 <code>import "server-only"</code>와
+        <code>createServiceClient()</code>를 명시함으로써 두 가지를 확보한다:
+        ① <code>SUPABASE_SERVICE_ROLE_KEY</code>가 클라이언트 번들로 흘러 나가면 빌드 오류로 차단.
+        ② 향후 RLS 강화(관리자만 全행 열람) 시 코드 변경 없이 동작.
+      </div>
+
+      <h2>5. 계좌 소유권 확인 — 캐시 밖, 페이지에서</h2>
+      <p>
+        <code>/accounts/[accountId]</code>는 URL에 계좌 ID가 노출된다.
+        로그인한 사용자가 다른 사람의 계좌 ID를 URL에 직접 입력하면 어떻게 되나?
+        proxy는 "로그인 여부"만 검사하고 "본인 계좌인지"는 모른다.
+        따라서 페이지에서 <b>직접 소유권을 검사</b>해야 한다.
+      </p>
+      <pre class="tree"><span class="c">── 계좌 상세 소유권 확인 흐름 ──────────────────────────────────────────</span>
+
+  GET /accounts/abc123   <span class="c">(타인 계좌 URL 직접 입력 시나리오)</span>
+       │
+       ▼
+  proxy: 로그인 확인 → 통과  <span class="c">(이영희가 로그인 중)</span>
+       │
+       ▼
+  AccountDetailPage → &lt;Suspense&gt; → AccountDetail
+       │
+       ├─ getAccountById("abc123")   <span class="c">← 캐시된 조회 (subscriberId 무관)</span>
+       │     → account.subscriberId = "sub-001"  <span class="c">(김퇴직 계좌)</span>
+       │
+       ├─ getSession()  → session.sub = "sub-002"  <span class="c">(이영희)</span>
+       │
+       └─ <span class="k">if (account.subscriberId !== session.sub &amp;&amp; session.role !== "admin")</span>
+               → <span class="g">notFound()</span>   <span class="c">← 이영희는 404, 관리자는 통과</span></pre>
+      <pre class="code"><span class="c">// src/app/(dashboard)/accounts/[accountId]/page.tsx — 소유권 확인</span>
+async function <span class="k">AccountDetail</span>({ params }: AccountDetailProps) {
+  <span class="k">const</span> { accountId } = await params;
+  <span class="k">const</span> account = await <span class="g">getAccountById</span>(accountId);  <span class="c">// 캐시 경로 (세션 미포함)</span>
+
+  if (!account) notFound();
+
+  <span class="c">// 본인 계좌 또는 관리자만 열람 — proxy 보완.</span>
+  <span class="k">const</span> session = await <span class="g">getSession</span>();              <span class="c">// 캐시 밖에서 세션 읽기</span>
+  if (!session) notFound();
+  if (<span class="k">account.subscriberId !== session.sub</span> &amp;&amp; session.role !== <span class="f">"admin"</span>) {
+    notFound();                                      <span class="c">// 타인 계좌 → 404</span>
+  }
+  ...
+}</pre>
+      <div class="callout warn">
+        <span class="t">getAccountById가 subscriberId를 필터하지 않는 이유</span>
+        <code>getAccountById</code>는 <code>accountId</code>만으로 캐시 키가 잡힌다.
+        만약 함수 인자에 <code>subscriberId</code>를 추가해 캐시 안에서 필터하면,
+        같은 계좌를 다른 사용자가 요청할 때(예: 관리자) 캐시 미스가 발생해 별도 엔트리가 생긴다.
+        대신 캐시 조회 후 페이지에서 소유권을 확인하는 방식이 더 효율적이다.
+        캐시와 인가는 책임을 분리한다 — 캐시는 데이터를 빠르게, 인가는 명시적으로.
+      </div>
+
+      <h2>6. sliding 세션 — 만료 임박 시 proxy가 재서명</h2>
+      <p>
+        고정 만료(1시간) 세션은 사용자가 1시간 안에 로그아웃 없이 계속 쓰면 갑자기 튕긴다.
+        <b>sliding 세션</b>은 요청이 올 때마다 만료를 연장해 이 문제를 해결한다.
+        proxy는 이미 모든 요청을 가로채기 때문에 재서명 로직을 여기에 두는 것이 자연스럽다.
+      </p>
+      <pre class="tree"><span class="c">── sliding 세션 시퀀스 ──────────────────────────────────────────────────</span>
+
+  사용자 요청 → proxy.ts
+
+  ① <span class="g">verifySessionToken</span>(token, secret)
+        실패 → redirect /login  <span class="c">(이미 만료 포함)</span>
+        성공 → claims (유효한 세션)
+
+  ② NextResponse.next()  <span class="c">(요청 통과)</span>
+
+  ③ decodeJwt(token).exp  <span class="c">(서명 재검증 없이 exp 만 읽음 — 빠름)</span>
+        exp - now ≤ SESSION_REFRESH_THRESHOLD_SEC(= 15분)?
+            <span class="r">아니오</span>: 갱신하지 않음 (쿠키 유지)
+            <span class="g">예</span>:  signSessionToken(claims, secret, "1h")  <span class="c">← 동일 클레임 재서명</span>
+                  response.cookies.set(SESSION_COOKIE, fresh, {
+                    httpOnly: true,
+                    secure: <span class="k">process.env.NODE_ENV === "production"</span>,
+                    sameSite: "lax",
+                    maxAge: 60 * 60,
+                  })
+
+  브라우저 수신: Set-Cookie 로 새 토큰 자동 저장 → 다음 요청에 사용</pre>
+      <div class="grid cols-2">
+        <div class="card">
+          <h3 style="margin-top:0"><code>shouldRefreshSession</code> — 순수 함수</h3>
+          <p class="muted" style="font-size:13.5px">
+            만료 시각(<code>expSec</code>), 현재 시각(<code>nowSec</code>), 임계값(<code>thresholdSec</code>)을 인자로 받아
+            갱신 여부(<code>boolean</code>)를 반환한다. 사이드이펙트 없음 → Vitest로 단위 테스트 가능.
+            이미 만료된 토큰(<code>remaining &lt;= 0</code>)은 갱신 대상이 아니다 — 이미 <code>verifySessionToken</code>에서 차단.
+          </p>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0"><code>secure</code> 쿠키 — 환경별 조건</h3>
+          <p class="muted" style="font-size:13.5px">
+            재서명 후 쿠키를 설정할 때 <code>secure: process.env.NODE_ENV === "production"</code>이다.
+            개발 환경(<code>http://localhost</code>)에서 <code>secure: true</code>면 브라우저가 쿠키를 거부해 로그인이 되지 않는다.
+            프로덕션에서는 HTTPS에서만 쿠키가 전송되도록 강제한다.
+          </p>
+        </div>
+      </div>
+      <pre class="code"><span class="c">// src/features/auth/jwt.ts — shouldRefreshSession 순수 함수</span>
+export function <span class="k">shouldRefreshSession</span>(
+  expSec: number,
+  nowSec: number,
+  thresholdSec: number,
+): boolean {
+  <span class="k">const</span> remaining = expSec - nowSec;
+  <span class="c">// remaining > 0 : 아직 만료되지 않았고 (만료됐으면 verifySessionToken 이 차단)</span>
+  <span class="c">// remaining <= thresholdSec : 임계값(15분) 이내 → 재발급</span>
+  return remaining &gt; 0 &amp;&amp; remaining &lt;= thresholdSec;
+}
+
+<span class="c">// src/proxy.ts — sliding 갱신 적용 부분</span>
+<span class="k">const</span> response = NextResponse.next();
+
+<span class="k">const</span> decoded = token ? <span class="g">decodeJwt</span>(token) : undefined;
+<span class="k">const</span> exp = typeof decoded?.exp === <span class="f">"number"</span> ? decoded.exp : undefined;
+<span class="k">const</span> nowSec = Math.floor(Date.now() / 1000);
+
+if (exp !== undefined &amp;&amp; <span class="g">shouldRefreshSession</span>(exp, nowSec, SESSION_REFRESH_THRESHOLD_SEC)) {
+  <span class="k">const</span> fresh = await <span class="g">signSessionToken</span>(claims, secret); <span class="c">// 동일 클레임, 1h 연장</span>
+  response.cookies.set(SESSION_COOKIE, fresh, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === <span class="f">"production"</span>,   <span class="c">// prod: HTTPS only</span>
+    sameSite: <span class="f">"lax"</span>,
+    path: <span class="f">"/"</span>,
+    maxAge: 60 * 60,                                  <span class="c">// 1시간</span>
+  });
+}
+return response;</pre>
+      <div class="callout info">
+        <span class="t">decodeJwt vs verifySessionToken — 두 번 호출하는 이유</span>
+        <code>verifySessionToken</code>은 <code>jwtVerify</code>를 쓴다 — 서명 검증 + 만료 검사 포함.
+        <code>decodeJwt</code>는 서명 검증 없이 payload만 디코딩한다(빠름).
+        sliding 갱신에서는 이미 <code>verifySessionToken</code>이 유효성을 확인했으므로
+        <code>exp</code>를 꺼내기 위해 다시 서명 검증할 필요가 없다.
+        <code>decodeJwt</code>로 가볍게 <code>exp</code>만 읽는 것이 효율적이다.
+      </div>
+
+      <h2>7. 다중 사용자 IdP — 3인으로 역할 분기 관찰</h2>
+      <p>
+        단일 사용자만으로는 RBAC·본인계좌·sliding 세션을 동시에 검증하기 어렵다.
+        Mock IdP는 <b>3명의 가상 사용자</b>를 제공하며, 각자 다른 시나리오를 커버한다.
+      </p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>사용자</th>
+              <th>role</th>
+              <th>검증 시나리오</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>김퇴직</td>
+              <td><code>member</code></td>
+              <td>본인 계좌만 조회(DC·IRP·DB 3계좌) · <code>/admin</code> 접근 시 <code>/</code>로 리다이렉트</td>
+            </tr>
+            <tr>
+              <td>이영희</td>
+              <td><code>member</code></td>
+              <td>김퇴직 계좌 URL 직접 입력 → 404 확인 · 본인 계좌 정상 조회</td>
+            </tr>
+            <tr>
+              <td>관리자</td>
+              <td><code>admin</code></td>
+              <td><code>/admin</code> 통과 · 전체 가입자 목록 조회 · 타인 계좌 상세 열람 가능</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <pre class="code"><span class="c">// src/features/mock-idp/store.ts — 3인 사용자 구성</span>
+export <span class="k">const</span> MOCK_IDP_USERS = [
+  { id: <span class="f">"idp-user-001"</span>, ci: MOCK_CI,       name: <span class="f">"김퇴직"</span> },   <span class="c">// member</span>
+  { id: <span class="f">"idp-user-002"</span>, ci: MOCK_CI_LEE,   name: <span class="f">"이영희"</span> },   <span class="c">// member</span>
+  { id: <span class="f">"idp-user-003"</span>, ci: MOCK_CI_ADMIN, name: <span class="f">"관리자"</span> },   <span class="c">// admin</span>
+];</pre>
+
+      <h2>8. 테스트 — 자동 게이트 + 수동 스모크</h2>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr><th>항목</th><th>결과</th><th>비고</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Vitest 단위 테스트</td>
+              <td class="dim"><b>47/47 통과</b></td>
+              <td><code>shouldRefreshSession</code>(3케이스 포함), <code>signSessionToken/verifySessionToken</code>(admin role 왕복), CI/DI, 4중 2, OIDC state/nonce 포함</td>
+            </tr>
+            <tr>
+              <td>pnpm typecheck</td>
+              <td class="dim">통과</td>
+              <td>strict TS, SessionClaims.role 타입 일관성</td>
+            </tr>
+            <tr>
+              <td>pnpm lint</td>
+              <td class="dim">통과</td>
+              <td>ESLint 규칙 전부</td>
+            </tr>
+            <tr>
+              <td>pnpm build</td>
+              <td class="dim">통과</td>
+              <td><code>/</code>·<code>/accounts/[accountId]</code>·<code>/admin</code>·<code>/settings</code> ◐ PPR</td>
+            </tr>
+            <tr>
+              <td>런타임 proxy 보호</td>
+              <td class="dim">통과</td>
+              <td>미인증 → 307 /login. <code>/admin</code>·<code>/settings</code>·<code>/accounts</code> 전부 확인</td>
+            </tr>
+            <tr>
+              <td class="dim">다중 사용자 UI E2E</td>
+              <td class="dim">수동 스모크 필요</td>
+              <td class="dim">이영희 본인 계좌만 · member→/admin 차단 · 관리자 전체 조회 · sliding 갱신. 브라우저 익스텐션 미연결로 미실행.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>9. 한계와 다음 — 정직하게</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>항목</th><th>슬라이스 3 현황</th><th>후속</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>RLS 정책</td>
+              <td class="dim"><code>using(true)</code> 임시 정책 유지. 서버 필터가 격리 전담.</td>
+              <td>Supabase Auth 마이그레이션 시 <code>auth.uid() = subscriber_id</code> 정책으로 교체</td>
+            </tr>
+            <tr>
+              <td>역할 변경</td>
+              <td class="dim">역할 변경은 재로그인 필요(세션 클레임을 바꿀 수 없음)</td>
+              <td>관리자 콘솔에서 역할 변경 + 세션 무효화 API</td>
+            </tr>
+            <tr>
+              <td>sliding 상한</td>
+              <td class="dim">이론상 무한 갱신 가능 — 최대 세션 수명 제한 없음</td>
+              <td><code>iat</code> + 최대 수명(예: 8h)으로 절대 상한 설정</td>
+            </tr>
+            <tr>
+              <td>서비스 키 노출</td>
+              <td class="dim"><code>admin.ts</code>·<code>mutations.ts</code>: <code>import "server-only"</code> + <code>createServiceClient()</code></td>
+              <td>현재 충분. 클라이언트 번들 점검은 <code>pnpm build</code>가 보장</td>
+            </tr>
+            <tr>
+              <td>다중 사용자 UI E2E</td>
+              <td class="dim">자동 게이트 통과 + 비로그인 proxy 보호 확인. 로그인 후 역할 분기·본인계좌·sliding 갱신은 수동 브라우저 스모크 필요.</td>
+              <td>Phase 5: Playwright E2E로 자동화</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>10. 정리 — 사고 모델</h2>
+      <div class="steps">
+        <div class="step"><div class="n">1</div><div>
+          <div class="t">RLS가 없으면 서버 필터가 유일한 격리 수단이다</div>
+          <div class="d">A안(자체 JWT)에서 <code>auth.uid()</code>는 미작동. <code>getAccounts(subscriberId)</code>의 <code>.eq("subscriber_id", subscriberId)</code>가 방어선 전부다. 이 필터 한 줄을 빠뜨리면 방어선이 없다. Supabase Auth 마이그레이션 시 RLS 정책으로 이 부담을 DB로 내려야 한다.</div>
+        </div></div>
+        <div class="step"><div class="n">2</div><div>
+          <div class="t">세션은 캐시 밖에서, 식별자만 캐시 안으로</div>
+          <div class="d"><code>use cache</code> 함수 안에서 <code>cookies()</code>를 호출할 수 없다. 호출자(페이지·레이아웃)에서 <code>getSession()</code>으로 세션을 꺼내고 <code>session.sub</code>만 인자로 전달한다. 인자가 캐시 키의 일부가 되어 사용자별 독립 캐시 엔트리를 보장한다.</div>
+        </div></div>
+        <div class="step"><div class="n">3</div><div>
+          <div class="t">proxy는 1차 문 — 페이지에서 반드시 재확인한다</div>
+          <div class="d">proxy는 브라우저 탐색을 편의적으로 막는다. 서버 컴포넌트는 <code>fetch</code>로 직접 요청될 수 있다. 민감한 페이지(관리자 목록, 계좌 상세)는 <code>getSession()</code>으로 역할·소유권을 다시 검사해야 한다. 방어 심도가 보안을 지킨다.</div>
+        </div></div>
+        <div class="step"><div class="n">4</div><div>
+          <div class="t">역할은 JWT 클레임에서 읽는다, DB에서 매번 조회하지 않는다</div>
+          <div class="d">로그인 시 1회 DB에서 role을 읽어 세션 클레임에 싣는다. 이후 모든 요청에서 JWT를 검증하면 role이 나온다 — 추가 DB 쿼리 불필요. 역할 변경은 재로그인이 필요하다는 제약을 낳지만, 요청당 DB 왕복 없이 역할을 판단할 수 있다.</div>
+        </div></div>
+        <div class="step"><div class="n">5</div><div>
+          <div class="t">sliding 세션은 proxy 재서명으로, 순수 함수로 판정한다</div>
+          <div class="d">만료까지 임계값 이내인 유효 세션에 한해 동일 클레임으로 재서명·쿠키 갱신. 이미 만료됐으면 verifySessionToken이 앞서 차단. shouldRefreshSession은 사이드이펙트 없는 순수 함수라 Vitest로 경계 케이스를 쉽게 테스트한다.</div>
+        </div></div>
+      </div>
+
+      <div class="docnav">
+        <a href="10-server-actions-forms.html"><span class="lbl">← 이전</span>10 · Server Actions·폼 — 데이터 변경·낙관적 UI·updateTag</a>
+        <a href="08-mock-fintech-auth.html"><span class="lbl">관련 ↗</span>08 · Mock 금융권 인증 — OIDC 로그인 구현</a>
+      </div>
+      <footer>start-nextjs16 학습 시리즈 · 11</footer>
+    </div>
+  </body>
+</html>

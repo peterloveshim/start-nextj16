@@ -73,38 +73,41 @@ function toAccount(row: AccountRow): PensionAccount {
   };
 }
 
-/** 가입자 정보 조회 (Phase 4에서 auth.uid() 기준으로 본인만 조회하도록 교체) */
-export async function getSubscriber(): Promise<Subscriber> {
+/** 가입자 단건 조회(본인). subscriberId 가 캐시 키에 포함되어 사용자별 분리. */
+export async function getSubscriberById(
+  subscriberId: string,
+): Promise<Subscriber | undefined> {
   "use cache";
   cacheLife("hours");
-  cacheTag("subscriber");
+  cacheTag("subscriber", `subscriber-${subscriberId}`);
 
   const supabase = createCacheableClient();
   const { data, error } = await supabase
     .from("subscribers")
     .select("id, name, employer")
-    .limit(1)
+    .eq("id", subscriberId)
     .maybeSingle();
 
   if (error) throw new Error(`가입자 조회 실패: ${error.message}`);
-  if (!data) throw new Error("가입자를 찾을 수 없습니다.");
-
+  if (!data) return undefined;
   return { id: data.id, name: data.name, employer: data.employer };
 }
 
-/** 전체 계좌 조회 (선택적으로 제도 유형으로 필터) — 보유상품 중첩 포함 */
+/** 본인 계좌 조회(subscriberId 로 필터). 선택적으로 제도 유형. */
 export async function getAccounts(
+  subscriberId: string,
   type?: PensionType,
 ): Promise<PensionAccount[]> {
   "use cache";
   cacheLife("hours");
-  // 목록 전체를 'accounts' 태그로 묶는다. 보유상품/계좌 변경 시 이 태그만 무효화하면 된다.
-  cacheTag("accounts");
+  // subscriberId 를 캐시 태그에 포함 → 사용자별 캐시 분리.
+  cacheTag("accounts", `accounts-${subscriberId}`);
 
   const supabase = createCacheableClient();
   let query = supabase
     .from("pension_accounts")
     .select(ACCOUNT_SELECT)
+    .eq("subscriber_id", subscriberId)
     .order("opened_at", { ascending: true })
     // 중첩 보유상품은 비중 큰 순서로 — UI 출력 순서를 결정적으로
     .order("weight", { ascending: false, referencedTable: "holdings" });

@@ -1,6 +1,6 @@
-// Supabase 자동생성 타입 (Phase 2)
+// Supabase 자동생성 타입 (slice 3 — role 컬럼 추가)
 // 재생성 명령:
-//   supabase gen types typescript --project-id <id> > src/types/supabase.ts
+//   supabase gen types typescript --project-id tlruulznrzdccmrplcjf > src/types/supabase.ts
 // ⚠️ 직접 수정하지 말 것 — 스키마 변경 시 위 명령으로 다시 생성한다.
 
 export type Json =
@@ -112,6 +112,7 @@ export type Database = {
           employer: string
           id: string
           name: string
+          role: string
         }
         Insert: {
           ci?: string | null
@@ -120,6 +121,7 @@ export type Database = {
           employer: string
           id?: string
           name: string
+          role?: string
         }
         Update: {
           ci?: string | null
@@ -128,6 +130,7 @@ export type Database = {
           employer?: string
           id?: string
           name?: string
+          role?: string
         }
         Relationships: []
       }

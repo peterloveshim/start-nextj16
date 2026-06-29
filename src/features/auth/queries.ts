@@ -6,17 +6,17 @@ import { createServiceClient } from "@/lib/supabase/service";
 // CI → subscriber 조회. 인증 경계라 캐시하지 않는다(요청별 세션 의존).
 export async function getSubscriberByCi(
   ci: string,
-): Promise<{ id: string; name: string } | undefined> {
+): Promise<{ id: string; name: string; role: "member" | "admin" } | undefined> {
   const supabase = await createServerClient();
   const { data, error } = await supabase
     .from("subscribers")
-    .select("id, name")
+    .select("id, name, role")
     .eq("ci", ci)
     .maybeSingle();
 
   if (error) throw new Error(`가입자 조회 실패: ${error.message}`);
   if (!data) return undefined;
-  return { id: data.id, name: data.name };
+  return { id: data.id, name: data.name, role: data.role as "member" | "admin" };
 }
 
 // DI 로 기존 가입자 조회(서비스 내 중복가입 차단용). 관리자 권한으로 조회.

@@ -1,4 +1,4 @@
-import { MOCK_CI } from "@/features/auth/constants";
+import { MOCK_CI, MOCK_CI_ADMIN, MOCK_CI_LEE } from "@/features/auth/constants";
 
 // Mock IdP 내부 가상 스토어 (in-memory). "외부기관 내부 데이터라 가상" 원칙.
 // 프로세스 재시작 시 리셋된다. proxy 에서는 절대 import 하지 않는다(공유 전역 의존 금지).
@@ -51,9 +51,9 @@ export function getCiByAccessToken(token: string): string | undefined {
   return accessTokens.get(token);
 }
 
-// Mock 간편인증 제공자가 인증해 주는 단일 가상 사용자.
-export const MOCK_IDP_USER = {
-  id: "idp-user-001",
-  ci: MOCK_CI,
-  name: "김퇴직",
-} as const;
+// Mock 간편인증 제공자가 인증해 주는 가상 사용자들(3인). 각 CI 는 시드된 subscriber 로 매핑.
+export const MOCK_IDP_USERS = [
+  { id: "idp-user-001", ci: MOCK_CI, name: "김퇴직" },
+  { id: "idp-user-002", ci: MOCK_CI_LEE, name: "이영희" },
+  { id: "idp-user-003", ci: MOCK_CI_ADMIN, name: "관리자" },
+] as const;

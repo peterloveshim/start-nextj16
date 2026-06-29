@@ -6,4 +6,6 @@ export type SessionClaims = {
   ci: string;
   /** 표시용 이름 */
   name: string;
+  /** 권한 역할 */
+  role: "member" | "admin";
 };

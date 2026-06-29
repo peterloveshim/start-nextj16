@@ -17,6 +17,7 @@ export async function startLogin(provider: string): Promise<string> {
   const cookieStore = await cookies();
   cookieStore.set(OIDC_TX_COOKIE, JSON.stringify({ state, nonce }), {
     httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
     maxAge: 300,

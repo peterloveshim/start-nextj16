@@ -49,6 +49,7 @@ export async function startSignupAction(formData: FormData): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.set(SIGNUP_TX_COOKIE, JSON.stringify(parsed.data), {
     httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
     maxAge: 600, // 10분
@@ -113,6 +114,7 @@ export async function completeSignupAction(formData: FormData): Promise<void> {
   });
 
   cookieStore.delete(SIGNUP_TX_COOKIE);
-  await createSession({ sub: subscriber.id, ci, name: subscriber.name });
+  // 신규 가입자는 항상 member 역할로 시작한다.
+  await createSession({ sub: subscriber.id, ci, name: subscriber.name, role: "member" });
   redirect("/");
 }

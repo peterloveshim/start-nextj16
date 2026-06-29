@@ -10,6 +10,7 @@ import {
   sumReserve,
   type PensionType,
 } from "@/features/pension";
+import { getSession } from "@/features/auth";
 import { formatKRW } from "@/lib/format";
 
 function isPensionType(value: string | undefined): value is PensionType {
@@ -59,7 +60,9 @@ async function DashboardContent({ searchParams }: DashboardContentProps) {
   const rawType = Array.isArray(sp.type) ? sp.type[0] : sp.type;
   const selected = isPensionType(rawType) ? rawType : undefined;
 
-  const accounts = await getAccounts(selected);
+  const session = await getSession();
+  if (!session) return null; // proxy 가 막지만 방어적으로
+  const accounts = await getAccounts(session.sub, selected);
   const total = sumReserve(accounts);
 
   return (

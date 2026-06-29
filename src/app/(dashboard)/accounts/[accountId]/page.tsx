@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { getSession } from "@/features/auth";
 import {
   calcProfit,
   calcReturnRate,
@@ -48,6 +49,13 @@ async function AccountDetail({ params }: AccountDetailProps) {
 
   // 존재하지 않는 계좌 → not-found 처리 (cached scope 가 아니라 여기서)
   if (!account) notFound();
+
+  // 본인 계좌 또는 관리자만 열람(서버측 인가 — proxy 보완).
+  const session = await getSession();
+  if (!session) notFound();
+  if (account.subscriberId !== session.sub && session.role !== "admin") {
+    notFound();
+  }
 
   const returnRate = calcReturnRate(account);
   const profit = calcProfit(account);
