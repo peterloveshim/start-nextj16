@@ -13,13 +13,23 @@ export default function DashboardLayout(props: LayoutProps<"/">) {
         <Link href="/" className="text-lg font-semibold tracking-tight">
           퇴직연금 대시보드
         </Link>
-        <Suspense
-          fallback={
-            <span className="text-sm text-black/40 dark:text-white/40">…</span>
-          }
-        >
-          <SessionBadge />
-        </Suspense>
+        <nav className="flex items-center gap-4">
+          <Link
+            href="/settings"
+            className="text-sm text-black/60 hover:underline dark:text-white/60"
+          >
+            내 정보
+          </Link>
+          <Suspense
+            fallback={
+              <span className="text-sm text-black/40 dark:text-white/40">
+                …
+              </span>
+            }
+          >
+            <SessionBadge />
+          </Suspense>
+        </nav>
       </header>
       <main className="flex-1 py-8">{props.children}</main>
     </div>
