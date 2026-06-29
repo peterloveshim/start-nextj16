@@ -29,6 +29,7 @@ export async function GET(request: NextRequest): Promise<Response> {
       sub: subscriber.id,
       ci: result.ci,
       name: subscriber.name,
+      role: subscriber.role,
     });
   } catch {
     return fail("server");

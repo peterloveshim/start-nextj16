@@ -8,8 +8,8 @@ export {
   startSignupAction,
   completeSignupAction,
 } from "./actions";
-export { verifySessionToken } from "./jwt";
-export { SESSION_COOKIE } from "./constants";
+export { verifySessionToken, signSessionToken, shouldRefreshSession } from "./jwt";
+export { SESSION_COOKIE, SESSION_REFRESH_THRESHOLD_SEC } from "./constants";
 export type { SessionClaims } from "./types";
 export {
   VERIFICATION_CHANNELS,

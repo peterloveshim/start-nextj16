@@ -9,7 +9,12 @@ export async function signSessionToken(
   secret: Uint8Array,
   expiresIn: string = "1h",
 ): Promise<string> {
-  return new SignJWT({ sub: claims.sub, ci: claims.ci, name: claims.name })
+  return new SignJWT({
+    sub: claims.sub,
+    ci: claims.ci,
+    name: claims.name,
+    role: claims.role,
+  })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(expiresIn)
@@ -25,13 +30,29 @@ export async function verifySessionToken(
     if (
       typeof payload.sub === "string" &&
       typeof payload.ci === "string" &&
-      typeof payload.name === "string"
+      typeof payload.name === "string" &&
+      (payload.role === "member" || payload.role === "admin")
     ) {
-      return { sub: payload.sub, ci: payload.ci, name: payload.name };
+      return {
+        sub: payload.sub,
+        ci: payload.ci,
+        name: payload.name,
+        role: payload.role,
+      };
     }
     return undefined;
   } catch {
     // 서명 불일치·만료·형식 오류 → 무효 세션
     return undefined;
   }
+}
+
+// sliding 세션: 만료까지 thresholdSec 이내(이미 만료 제외)면 재발급 대상.
+export function shouldRefreshSession(
+  expSec: number,
+  nowSec: number,
+  thresholdSec: number,
+): boolean {
+  const remaining = expSec - nowSec;
+  return remaining > 0 && remaining <= thresholdSec;
 }

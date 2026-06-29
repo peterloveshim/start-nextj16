@@ -113,6 +113,7 @@ export async function completeSignupAction(formData: FormData): Promise<void> {
   });
 
   cookieStore.delete(SIGNUP_TX_COOKIE);
-  await createSession({ sub: subscriber.id, ci, name: subscriber.name });
+  // 신규 가입자는 항상 member 역할로 시작한다.
+  await createSession({ sub: subscriber.id, ci, name: subscriber.name, role: "member" });
   redirect("/");
 }
