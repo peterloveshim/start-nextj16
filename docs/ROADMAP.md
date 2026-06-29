@@ -121,13 +121,22 @@
 
 **학습 목표**: 핵심 플로우 품질 보강과 배포 준비. (집중 영역 아님 — 가볍게)
 
-- [ ] 핵심 유틸/로직 Vitest 단위 테스트
-- [ ] 로그인 플로우 Playwright E2E 1개
-- [ ] `next/image` 최적화 + 번들 점검
-- [ ] 프로덕션 빌드 + 배포 체크리스트 확인
-- [ ] `pnpm typecheck && pnpm lint` 통과 확인
+- [x] 핵심 유틸/로직 Vitest 단위 테스트
+- [x] 로그인 플로우 Playwright E2E 1개
+- [x] `next/image` 최적화 + 번들 점검 (N/A — 콘텐츠 이미지 없음. 미사용 SVG 제거 완료)
+- [x] 프로덕션 빌드 + 배포 체크리스트 확인 (`docs/DEPLOYMENT.md` 작성)
+- [x] `pnpm typecheck && pnpm lint` 통과 확인
 
 **산출물**: 핵심 테스트 + 프로덕션 빌드 성공
+
+### ✅ Phase 5 완료
+
+- **단위 테스트 보강**: `formatKoreanWon`·`calculateTotalReserve` 등 유틸 함수 Vitest 추가. Vitest 총계 **58/58 통과**.
+- **Playwright 로그인 E2E**: `e2e/login.spec.ts` 1개 — /login→IdP 동의(김퇴직)→콜백→대시보드 전 구간 자동화. **1 passed (실제 통과)** — 슬라이스 1~3 내내 수동 스모크로 미뤄왔던 로그인 플로를 처음으로 자동 E2E로 검증.
+- **next/image**: N/A(콘텐츠 이미지 없음 — 적용 대상 없음). 미사용 SVG 정리 완료.
+- **배포 체크리스트**: `docs/DEPLOYMENT.md` 작성 — 환경변수 분리, RLS 임시 정책 주의, service_role 관리, role 재로그인 안내.
+- **학습문서 12**: `docs/learning/12-testing-e2e-deploy.html` + 목차 `index.html` 12번 "완료" 추가.
+- **최종 게이트**: `pnpm typecheck && pnpm lint && pnpm test && pnpm build` 전 통과 (Vitest 58/58, typecheck clean, lint clean, build ◐ PPR).
 
 ---
 
@@ -145,10 +154,11 @@
 
 ## 진행 현황
 
-- **완료**: Phase 0(툴링·Supabase 연결) · Phase 1(도메인·라우팅) · **Phase 2(RSC·데이터페칭·캐싱·PPR)** · **Phase 3(Server Actions·폼·useActionState·useOptimistic·updateTag)** · **Phase 4 종료(슬라이스 1 Mock OIDC 로그인 + 슬라이스 2 가입·CI/DI·실명확인 + 슬라이스 3 RBAC·본인계좌·세션갱신)** · Feature 기반 아키텍처 채택 · 소스 루트 `src/` 이전 · 학습 문서 01~11
-- **현재 위치**: **Phase 5(테스트·배포)**
+- **완료**: Phase 0(툴링·Supabase 연결) · Phase 1(도메인·라우팅) · **Phase 2(RSC·데이터페칭·캐싱·PPR)** · **Phase 3(Server Actions·폼·useActionState·useOptimistic·updateTag)** · **Phase 4 종료(슬라이스 1 Mock OIDC 로그인 + 슬라이스 2 가입·CI/DI·실명확인 + 슬라이스 3 RBAC·본인계좌·세션갱신)** · **Phase 5(테스트·E2E·배포 — Vitest 58/58 · Playwright 로그인 E2E 1 passed · DEPLOYMENT.md)** · Feature 기반 아키텍처 채택 · 소스 루트 `src/` 이전 · 학습 문서 01~12
+- **현재 위치**: **✅ 완료 — 전체 로드맵 종료 (Phase 0~5 + 인증 슬라이스 1~3 모두 완료 · 학습문서 01~12)**
+- **후속 후보 (선택)**: RLS auth.uid() 스트레치(Supabase Auth 마이그레이션) · CI 파이프라인(GitHub Actions) · 실연동(금결원·이동통신사 CI/DI) · 다중 사용자 UI E2E(이영희·관리자 역할 분기 Playwright)
 - **진행 방식**: Phase 단위로 ①문서 재확인 → ②개념 설명 → ③예제 구현 → ④검증 → ⑤체크리스트 갱신 → ⑥다음 단계 합의. 인증 슬라이스는 subagent-driven-development 로 TDD 실행.
-- **학습 문서 진행**: 01~11 완료(06 캐싱, 08 Mock OIDC 로그인, 09 Mock 가입·CI/DI·실명확인, 10 Server Actions·폼, 11 인가·RBAC·세션갱신 포함).
+- **학습 문서 진행**: 01~12 전체 완료(06 캐싱, 08 Mock OIDC 로그인, 09 Mock 가입·CI/DI·실명확인, 10 Server Actions·폼, 11 인가·RBAC·세션갱신, 12 테스트·E2E·배포 포함).
 
 #### Phase 2 진행 메모 (데이터페칭 완료분)
 
@@ -216,9 +226,10 @@
 - **정직성**: 자동 게이트 전부 통과(Vitest 47/47, typecheck, lint, build with `/admin`·`/`·`/accounts/[accountId]`·`/settings` ◐ PPR) + 런타임 proxy 보호(`/admin`·`/settings`·`/`·`/accounts` 미인증 → 307 `/login`). 다중 사용자 로그인 분기(이영희 본인 계좌만·member→/admin 차단·관리자 전체 조회·sliding 갱신 UI)는 사용자 수동 브라우저 스모크 필요(브라우저 익스텐션 미연결).
 - **Phase 4 종료**: 슬라이스 1(Mock OIDC 로그인) + 슬라이스 2(가입·본인확인·CI/DI·실명확인) + 슬라이스 3(RBAC·본인계좌·세션갱신) 모두 완료.
 
-### ▶ 다음 세션 재개 지점 (Phase 5 — 테스트·배포)
+### ✅ 전체 로드맵 종료
 
-- **다음 갈래**: Phase 5 — 핵심 플로우 Playwright E2E + `next/image` 최적화 + 프로덕션 빌드 점검.
+- **Phase 0~5 + 인증 슬라이스 1~3 + 학습문서 01~12 모두 완료.**
+- **후속 후보(선택)**: RLS `auth.uid()` 스트레치 · CI 파이프라인(GitHub Actions) · 실연동 · 다중 사용자 UI E2E.
 
 > 재개 시: 이 문서 + `docs/ARCHITECTURE.md`(구조 규칙) + `AGENTS.md`(매 세션 자동 로드)를 먼저 확인.
 > 검증 명령은 항상 `pnpm typecheck && pnpm lint`(+ 필요 시 `pnpm build`). `.env.local`에 Supabase 키 설정됨(연결 검증 완료).
