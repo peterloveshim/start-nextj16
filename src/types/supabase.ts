@@ -108,6 +108,7 @@ export type Database = {
         Row: {
           ci: string | null
           created_at: string
+          di: string | null
           employer: string
           id: string
           name: string
@@ -115,6 +116,7 @@ export type Database = {
         Insert: {
           ci?: string | null
           created_at?: string
+          di?: string | null
           employer: string
           id?: string
           name: string
@@ -122,6 +124,7 @@ export type Database = {
         Update: {
           ci?: string | null
           created_at?: string
+          di?: string | null
           employer?: string
           id?: string
           name?: string
