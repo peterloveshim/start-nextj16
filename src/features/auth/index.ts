@@ -2,11 +2,23 @@
 export { getSession, createSession, clearSession } from "./session";
 export { getSubscriberByCi } from "./queries";
 export { completeLogin } from "./oidc-client";
-export { loginAction, logoutAction } from "./actions";
+export {
+  loginAction,
+  logoutAction,
+  startSignupAction,
+  completeSignupAction,
+} from "./actions";
 export { verifySessionToken } from "./jwt";
 export { SESSION_COOKIE } from "./constants";
 export type { SessionClaims } from "./types";
+export {
+  VERIFICATION_CHANNELS,
+  countVerifiedChannels,
+  isIdentityVerified,
+} from "./verification";
+export type { VerificationChannel } from "./verification";
 
 // UI 컴포넌트
 export { SessionBadge } from "./components/SessionBadge";
 export { LoginButtons } from "./components/LoginButtons";
+export { SignupFlow } from "./components/SignupFlow";

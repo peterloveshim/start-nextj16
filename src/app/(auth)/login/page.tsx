@@ -11,6 +11,12 @@ export default function LoginPage(): React.ReactElement {
         </p>
       </div>
       <LoginButtons />
+      <p className="text-center text-sm text-black/60 dark:text-white/60">
+        아직 가입하지 않으셨나요?{" "}
+        <a href="/signup" className="underline">
+          가입하기
+        </a>
+      </p>
     </main>
   );
 }

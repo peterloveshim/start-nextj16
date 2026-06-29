@@ -109,8 +109,8 @@
 - [x] 서버에서 토큰 재검증 — (A안) `getUser()` 대신 **`verifySessionToken`(jose)** 로 세션 JWT 검증
 - [x] **`proxy.ts` 보호** — Next 16 proxy(nodejs 고정)에서 세션 JWT 검증, 미인증 시 리다이렉트 (세션 *갱신*은 후속)
 - [x] route 보호 (미인증 시 `/login` 리다이렉트) — `matcher: ["/", "/accounts/:path*"]`
-- [ ] RBAC: 가입자 / 관리자 권한 분리 — **슬라이스 2/후속**
-- [ ] RLS 정책으로 "본인 계좌만 조회" 보장 — **슬라이스 2**(A안은 `auth.uid()` 미사용 → 서버측 `subscriber_id` 필터로 시뮬)
+- [ ] RBAC: 가입자 / 관리자 권한 분리 — **슬라이스 3/후속**
+- [ ] RLS 정책으로 "본인 계좌만 조회" 보장 — **슬라이스 3**(A안은 `auth.uid()` 미사용 → 서버측 `subscriber_id` 필터로 시뮬; per-subscriber 캐시 재설계 동반)
 - [x] `pnpm typecheck && pnpm lint` (+ `pnpm test` + `pnpm build` + 런타임 플로) 통과 확인
 
 **산출물(슬라이스 1)**: 간편인증(가상) 로그인 → 본인 식별(CI→subscriber) → 세션 발급 → 보호된 대시보드에 로그인 사용자 표시 + 로그아웃
@@ -145,10 +145,10 @@
 
 ## 진행 현황
 
-- **완료**: Phase 0(툴링·Supabase 연결) · Phase 1(도메인·라우팅) · **Phase 2(RSC·데이터페칭·캐싱·PPR)** · **Phase 4 슬라이스 1(Mock OIDC 로그인)** · Feature 기반 아키텍처 채택 · 소스 루트 `src/` 이전 · 학습 문서 01~08
-- **현재 위치**: **열린 작업 갈래** — ① **인증 슬라이스 2**(가입·본인확인·CI/DI·비대면 실명확인) 미착수(별도 계획 필요) · ② Phase 3(Server Actions·폼) · Phase 5(테스트·배포)
-- **진행 방식**: Phase 단위로 ①문서 재확인 → ②개념 설명 → ③예제 구현 → ④검증 → ⑤체크리스트 갱신 → ⑥다음 단계 합의. 인증 슬라이스는 subagent-driven-development 로 13 태스크 TDD 실행.
-- **학습 문서 진행**: 01~08 완료(06 캐싱, 08 Mock OIDC 로그인 포함). 09(Mock 가입·실명확인)은 슬라이스 2 완료 후 작성 예정.
+- **완료**: Phase 0(툴링·Supabase 연결) · Phase 1(도메인·라우팅) · **Phase 2(RSC·데이터페칭·캐싱·PPR)** · **Phase 4 슬라이스 1(Mock OIDC 로그인)** · **Phase 4 슬라이스 2(가입·본인확인·CI/DI·비대면 실명확인)** · Feature 기반 아키텍처 채택 · 소스 루트 `src/` 이전 · 학습 문서 01~09
+- **현재 위치**: **열린 작업 갈래** — ① **슬라이스 3**(RBAC·본인계좌 RLS·per-subscriber 캐시·세션갱신) · ② Phase 3(Server Actions·폼) · ③ Phase 5(테스트·배포)
+- **진행 방식**: Phase 단위로 ①문서 재확인 → ②개념 설명 → ③예제 구현 → ④검증 → ⑤체크리스트 갱신 → ⑥다음 단계 합의. 인증 슬라이스는 subagent-driven-development 로 TDD 실행.
+- **학습 문서 진행**: 01~09 완료(06 캐싱, 08 Mock OIDC 로그인, 09 Mock 가입·CI/DI·실명확인 포함).
 
 #### Phase 2 진행 메모 (데이터페칭 완료분)
 
@@ -183,14 +183,20 @@
 - **⚠️ 사용자 작업**: `.env.local`에 `SESSION_SECRET`·`MOCK_IDP_SECRET` 추가해야 본인 환경에서 로그인 플로 동작(`openssl rand -base64 32`). `.env.local.example`에 키 등록됨.
 - **남은 한계(슬라이스 2/후속)**: RBAC, "본인 계좌만"(서버측 `subscriber_id` 필터), 세션 갱신, FIDO/2채널.
 
-### ▶ 다음 세션 재개 지점 (인증 슬라이스 2 — 가입·본인확인·실명확인)
+### ✅ 인증 슬라이스 2 — Mock 가입·본인확인·CI/DI·실명확인 (완료)
 
-- **설계(승인됨)**: [`docs/superpowers/specs/2026-06-18-mock-fintech-auth-design.md`](./superpowers/specs/2026-06-18-mock-fintech-auth-design.md) §7 플로 A, §10. 배경: `docs/learning/07-korean-fintech-auth.html`.
-- **범위**: 휴대폰 본인확인 mock → **CI/DI 생성(`ci.ts` 단방향 해시)** → 비대면 실명확인 4중 2(`verification.ts` 순수 로직, 단위 테스트 1순위) → `/signup` → `subscribers`에 CI 연결.
-- **다음 행동**: 슬라이스 2 전용 구현 계획을 `writing-plans` 로 작성 후 실행. 슬라이스 1의 세션·CI 접합·배럴 패턴 재사용.
-- **이후**: 학습 문서 09 작성. RLS `auth.uid()`/Supabase JWT 연동은 스트레치(범위 외).
-- **슬라이스 2(가입·본인확인·CI/DI·비대면 실명확인)는 범위 외 → 별도 계획 예정.**
+- **계획**: [`docs/superpowers/specs/2026-06-18-mock-fintech-auth-design.md`](./superpowers/specs/2026-06-18-mock-fintech-auth-design.md) §7 플로 A, §10. 배경: `docs/learning/07-korean-fintech-auth.html`.
+- **구현 파일**: `src/features/mock-idp/ci.ts`(generateCi/generateDi) + `src/features/auth/identity.ts`(issuePhoneCode·verifyPhoneCode·issueIdentityCredentials) + `src/features/auth/verification.ts`(isIdentityVerified, 4중 2) + `src/features/auth/actions.ts`(startSignupAction·completeSignupAction, signup_tx 2단계 플로) + `src/features/auth/queries.ts`(findSubscriberByDi·insertSubscriber, service_role) + `src/lib/supabase/service.ts`(createServiceClient) + `src/features/auth/components/SignupFlow.tsx`·`SignupStartForm.tsx`·`SignupVerifyForm.tsx` + `src/app/(auth)/signup/page.tsx`.
+- **테스트**: Vitest **32/32 통과**(CI/DI 결정론·4중 2 경계·OIDC state/nonce·JWT 왕복 포함).
+- **2단계 플로**: 기본정보 제출 → `signup_tx` 쿠키 저장(10분) → 인증번호+채널 제출 → JSON.parse guard + `signupStartSchema` 재검증(보안리뷰 추가) → CI/DI 발급 → DI 중복확인 → `service_role` INSERT → 자동 세션 발급 → 대시보드.
+- **보안**: 조작된 `signup_tx` 쿠키 2중 방어(JSON.parse guard + Zod 재검증). `redirect()` try/catch 밖 배치(NEXT_REDIRECT throw 보존). `insertSubscriber` = `service_role`(RLS 우회, 서버 전용).
+- **검증**: 자동 게이트 전부 통과(Vitest 32/32, typecheck, lint, build with `/signup` ◐ PPR) + 런타임 `GET /signup` 1·2단계 렌더 확인. 액션→DB→세션 UI E2E(브라우저 스모크)는 수동 확인 필요(브라우저 익스텐션 미연결·DB쓰기 가드레일).
+- **학습 문서**: `docs/learning/09-mock-fintech-signup.html` + `index.html` 목차 09 "완료".
+
+### ▶ 다음 세션 재개 지점 (슬라이스 3 — RBAC·본인계좌 RLS·세션갱신)
+
+- **다음 갈래**: ① **슬라이스 3**(RBAC 가입자/관리자 권한 분리·RLS `auth.uid()` 본인계좌 필터·per-subscriber 캐시 재설계·세션 갱신) · ② Phase 3(Server Actions·폼) · ③ Phase 5(테스트·배포).
+- **슬라이스 3 핵심 과제**: Phase 2 `use cache` 경로를 가입자별 캐시 키로 재설계해야 RLS와 캐시가 충돌하지 않음.
 
 > 재개 시: 이 문서 + `docs/ARCHITECTURE.md`(구조 규칙) + `AGENTS.md`(매 세션 자동 로드)를 먼저 확인.
 > 검증 명령은 항상 `pnpm typecheck && pnpm lint`(+ 필요 시 `pnpm build`). `.env.local`에 Supabase 키 설정됨(연결 검증 완료).
-> **미커밋 상태**: Phase 2 작업물·docs·spec 모두 아직 커밋 안 됨(사용자 요청 시 커밋).

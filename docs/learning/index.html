@@ -128,6 +128,16 @@
         <span class="st done">완료</span>
       </a>
 
+      <a class="lesson" href="09-mock-fintech-signup.html">
+        <div class="no">09</div>
+        <div>
+          <div class="ttl">Mock 금융권 가입·본인확인·실명확인</div>
+          <div class="dsc">휴대폰 본인확인(mock SMS) → CI/DI 단방향 해시(sha-256 체인) → 비대면 실명확인 4중 2 → 2단계 가입 플로(signup_tx 쿠키) → service_role INSERT → 자동 로그인. signup_tx 쿠키 2중 방어(JSON.parse guard + Zod 재검증), redirect() 위치 원칙 포함.</div>
+          <div class="tags"><span class="badge k">슬라이스 2 완료</span><span class="badge">CI/DI</span><span class="badge">비대면 실명확인</span><span class="badge">service_role</span></div>
+        </div>
+        <span class="st done">완료</span>
+      </a>
+
       <footer>
         start-nextjs16 · 학습 문서 시리즈 · 개발 단계마다 갱신됨
       </footer>

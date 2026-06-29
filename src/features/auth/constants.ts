@@ -13,3 +13,11 @@ export const OIDC_CONFIG = {
   scope: "openid",
   baseUrl: process.env.APP_BASE_URL ?? "http://localhost:3000",
 } as const;
+
+// 가입 1→2단계 상태 전달용 단기 httpOnly 쿠키.
+export const SIGNUP_TX_COOKIE = "signup_tx";
+
+// 본인확인기관 가상 '국가 연계키'(CI 생성용). 실제 시크릿 아님 — 로컬·가상이라 커밋 가능.
+export const MOCK_CI_NATIONAL_KEY = "MOCK-NATIONAL-CI-KEY-2026";
+// 우리 서비스 식별 코드(서비스별 DI 분기).
+export const RP_SERVICE_CODE = "retirement-dashboard";
