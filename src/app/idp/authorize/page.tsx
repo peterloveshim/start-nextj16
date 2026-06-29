@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 
+import { MOCK_IDP_USERS } from "@/features/mock-idp";
+
 // Mock 간편인증 IdP 승인 화면. cacheComponents 전역 활성이므로
 // searchParams 접근부는 <Suspense> 안쪽 async 자식으로 분리한다.
 export default function IdpAuthorizePage(props: PageProps<"/idp/authorize">) {
@@ -28,6 +30,20 @@ async function ApproveForm({ searchParams }: ApproveFormProps): Promise<React.Re
       {["client_id", "redirect_uri", "state", "nonce", "provider"].map((k) => (
         <input key={k} type="hidden" name={k} value={get(k)} />
       ))}
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm font-medium">인증할 사용자 (가상)</legend>
+        {MOCK_IDP_USERS.map((u, i) => (
+          <label key={u.id} className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="user"
+              value={u.id}
+              defaultChecked={i === 0}
+            />
+            {u.name}
+          </label>
+        ))}
+      </fieldset>
       <p className="text-sm text-black/70 dark:text-white/70">
         앱 푸시 알림을 확인하고 생체/PIN 으로 본인 인증을 시뮬레이션합니다.
       </p>

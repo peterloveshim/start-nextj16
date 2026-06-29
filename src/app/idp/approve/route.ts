@@ -1,4 +1,4 @@
-import { issueCode, MOCK_IDP_USER } from "@/features/mock-idp";
+import { issueCode, MOCK_IDP_USERS } from "@/features/mock-idp";
 
 import type { NextRequest } from "next/server";
 
@@ -17,9 +17,13 @@ export async function POST(request: NextRequest): Promise<Response> {
     );
   }
 
-  // 가상 단일 사용자의 CI 로 코드 발급
+  // 선택된 가상 사용자의 CI 로 코드 발급 (미선택 시 첫 번째 사용자로 폴백)
+  const userId = String(form.get("user") ?? "");
+  const user =
+    MOCK_IDP_USERS.find((u) => u.id === userId) ?? MOCK_IDP_USERS[0];
+
   const code = issueCode({
-    ci: MOCK_IDP_USER.ci,
+    ci: user.ci,
     nonce,
     clientId,
     redirectUri,
