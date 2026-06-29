@@ -7,6 +7,7 @@ import {
   calcProfit,
   calcReturnRate,
   getAccountById,
+  HoldingWeightEditor,
   PENSION_TYPE_LABEL,
 } from "@/features/pension";
 import { formatKRW, formatPercent } from "@/lib/format";
@@ -82,24 +83,16 @@ async function AccountDetail({ params }: AccountDetailProps) {
             DB형은 회사가 적립금을 운용하므로 개별 운용상품이 없습니다.
           </p>
         ) : (
-          <ul className="flex flex-col divide-y divide-black/10 dark:divide-white/10">
-            {account.holdings.map((holding) => (
-              <li
-                key={holding.id}
-                className="flex items-center justify-between py-3"
-              >
-                <div>
-                  <p className="font-medium">{holding.name}</p>
-                  <p className="text-xs text-black/50 dark:text-white/50">
-                    {holding.category} · 비중 {holding.weight}%
-                  </p>
-                </div>
-                <p className="text-sm font-medium">
-                  {formatKRW(holding.evaluation)}
-                </p>
-              </li>
-            ))}
-          </ul>
+          <HoldingWeightEditor
+            accountId={account.id}
+            reserve={account.reserve}
+            holdings={account.holdings.map((h) => ({
+              id: h.id,
+              name: h.name,
+              category: h.category,
+              weight: h.weight,
+            }))}
+          />
         )}
       </section>
     </div>

@@ -11,3 +11,4 @@ export * from "./schema";
 export { updateSubscriberAction, updateHoldingWeightsAction } from "./actions";
 export * from "./components/AccountCard";
 export { SubscriberEditForm } from "./components/SubscriberEditForm";
+export { HoldingWeightEditor } from "./components/HoldingWeightEditor";
