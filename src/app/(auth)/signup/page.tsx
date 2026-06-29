@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { SignupFlow } from "@/features/auth";
 
 // 가입 화면. (auth) route group. 조립만 — 단계 분기/검증은 SignupFlow(feature)가 담당.
-export default function SignupPage(props: PageProps<"/signup">) {
+export default function SignupPage(props: PageProps<"/signup">): React.ReactElement {
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-8 px-6 py-12">
       <div>

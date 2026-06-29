@@ -76,14 +76,11 @@ export async function completeSignupAction(formData: FormData): Promise<void> {
   if (!revalidated.success) redirect("/signup?error=expired");
   info = revalidated.data;
 
+  // 코드 형식만 검증(부작용 없음 — OTP 소비 전 단계).
   const parsed = signupCompleteSchema.safeParse({ code: formData.get("code") });
   if (!parsed.success) redirect("/signup?step=verify&error=code");
 
-  if (!verifyPhoneCode(info.phone, parsed.data.code)) {
-    redirect("/signup?step=verify&error=code");
-  }
-
-  // 체크된 실명확인 채널만 유효값으로 필터.
+  // 채널 검사를 OTP 소비보다 먼저 실행: 채널 미달 시 OTP가 소모되지 않아 재시도 가능.
   const channels = formData
     .getAll("channels")
     .map(String)
@@ -92,6 +89,11 @@ export async function completeSignupAction(formData: FormData): Promise<void> {
     );
   if (countVerifiedChannels(channels) < REQUIRED_CHANNEL_COUNT) {
     redirect("/signup?step=verify&error=verify");
+  }
+
+  // OTP 소비는 코드 형식 + 채널 검사를 모두 통과한 후 마지막에 실행(단회성 소모 보호).
+  if (!verifyPhoneCode(info.phone, parsed.data.code)) {
+    redirect("/signup?step=verify&error=code");
   }
 
   const { ci, di } = issueIdentityCredentials({
