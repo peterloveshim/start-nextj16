@@ -21,3 +21,4 @@ export type { VerificationChannel } from "./verification";
 // UI 컴포넌트
 export { SessionBadge } from "./components/SessionBadge";
 export { LoginButtons } from "./components/LoginButtons";
+export { SignupFlow } from "./components/SignupFlow";
