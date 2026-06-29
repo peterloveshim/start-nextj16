@@ -2,7 +2,12 @@
 export { getSession, createSession, clearSession } from "./session";
 export { getSubscriberByCi } from "./queries";
 export { completeLogin } from "./oidc-client";
-export { loginAction, logoutAction } from "./actions";
+export {
+  loginAction,
+  logoutAction,
+  startSignupAction,
+  completeSignupAction,
+} from "./actions";
 export { verifySessionToken } from "./jwt";
 export { SESSION_COOKIE } from "./constants";
 export type { SessionClaims } from "./types";
