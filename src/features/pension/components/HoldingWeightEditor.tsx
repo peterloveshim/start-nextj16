@@ -32,7 +32,10 @@ export function HoldingWeightEditor({
 }: HoldingWeightEditorProps): React.ReactElement {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [message, setMessage] = useState<string | undefined>(undefined);
+  // 안내 메시지 + 성공/실패 구분(색상). 성공은 초록, 실패/검증오류는 빨강.
+  const [message, setMessage] = useState<
+    { text: string; ok: boolean } | undefined
+  >(undefined);
 
   // 입력 중인 draft(제어 컴포넌트). 서버 확정값(holdings)으로 초기화.
   const [draft, setDraft] = useState<EditorHolding[]>(holdings);
@@ -50,7 +53,7 @@ export function HoldingWeightEditor({
 
   const onSave = (): void => {
     if (total !== 100) {
-      setMessage("비중의 합은 100% 여야 합니다.");
+      setMessage({ text: "비중의 합은 100% 여야 합니다.", ok: false });
       return;
     }
     setMessage(undefined);
@@ -61,7 +64,9 @@ export function HoldingWeightEditor({
         accountId,
         weights: draft.map((h) => ({ holdingId: h.id, weight: h.weight })),
       });
-      setMessage(result.message);
+      if (result.message) {
+        setMessage({ text: result.message, ok: result.ok });
+      }
       // 성공 시 서버 컴포넌트를 새로고침 → 확정 holdings 가 props 로 갱신되어 정합.
       if (result.ok) router.refresh();
     });
@@ -87,6 +92,7 @@ export function HoldingWeightEditor({
                   type="number"
                   min={0}
                   max={100}
+                  step={1}
                   value={h.weight}
                   onChange={(e) => setWeight(h.id, Number(e.target.value))}
                   className="w-20 rounded-lg border border-black/15 px-2 py-1 text-right dark:border-white/20"
@@ -102,8 +108,8 @@ export function HoldingWeightEditor({
           합계 {total}%
         </span>
         {message && (
-          <span className={isPending ? "text-black/60" : "text-black/80"}>
-            {message}
+          <span className={message.ok ? "text-green-600" : "text-red-600"}>
+            {message.text}
           </span>
         )}
       </div>
