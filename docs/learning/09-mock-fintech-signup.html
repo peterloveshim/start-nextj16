@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>09 · Mock 금융권 가입 — 본인확인·CI/DI·실명확인</title>
+    <link rel="stylesheet" href="assets/style.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <a class="home" href="index.html">← 학습 목차</a>
+      <span class="numtag">09</span>
+      <span class="kicker">인증 · 본인확인 · CI/DI · 비대면 실명확인</span>
+      <h1>Mock 금융권 가입 — 본인확인·CI/DI·실명확인</h1>
+      <p class="lead">
+        문서 07에서 정리한 CI/DI(연계정보/중복가입확인정보)·비대면 실명확인 4중 2 개념을
+        <b>실제로 구현</b>했다. 슬라이스 2(가입)에서는 휴대폰 본인확인(mock) → CI/DI 단방향 해시 →
+        비대면 실명확인 → 신규 가입자 INSERT → 자동 세션 발급까지의 전 과정을 2단계 플로로 완성한다.
+        이 문서는 슬라이스 1(로그인, 문서 08)의 형제 편이다.
+      </p>
+      <div class="meta">
+        <span>🎯 CI/DI 단방향 해시 · 비대면 실명확인 4중 2 · 2단계 가입 플로</span>
+        <span>🧩 identity.ts · ci.ts · verification.ts · signup_tx 쿠키 · service_role INSERT</span>
+      </div>
+
+      <h2>1. 이번 슬라이스 범위 — 무엇을 구현했나</h2>
+      <p>
+        슬라이스 1(로그인)은 <b>이미 가입된</b> 가입자를 OIDC로 인증하는 플로였다. 슬라이스 2는
+        <b>신규 가입자</b>를 안전하게 등록하는 것이 목표다.
+        한국 금융권의 비대면 실명확인 의무(<a href="07-korean-fintech-auth.html">문서 07</a> §3)를 mock으로
+        재현해, 아무나 가입할 수 없게 만든다.
+      </p>
+      <div class="kv">
+        <div>휴대폰 본인확인</div>
+        <div><code>identity.ts</code> — <code>issuePhoneCode</code>(6자리 발급·SMS 시뮬) / <code>verifyPhoneCode</code>(단일사용 검증) / <code>getPendingPhoneCode</code>(개발용 노출)</div>
+        <div>CI/DI 발급</div>
+        <div><code>ci.ts</code> (<code>mock-idp</code>) — <code>generateCi</code>(이름+전화+국가키 SHA-256) / <code>generateDi</code>(CI+서비스코드 SHA-256)</div>
+        <div>비대면 실명확인</div>
+        <div><code>verification.ts</code> — <code>isIdentityVerified</code>(4종 채널 중 2개 이상 = 4중 2)</div>
+        <div>2단계 가입 액션</div>
+        <div><code>actions.ts</code> — <code>startSignupAction</code>(1단계) / <code>completeSignupAction</code>(2단계)</div>
+        <div>가입자 INSERT</div>
+        <div><code>queries.ts</code> + <code>lib/supabase/service.ts</code> — <code>service_role</code> 키로 RLS 우회하여 INSERT</div>
+        <div>가입 화면</div>
+        <div><code>app/(auth)/signup/page.tsx</code> + <code>SignupFlow.tsx</code> — 단계 분기·조립</div>
+      </div>
+
+      <h2>2. 전체 플로 — 한눈에</h2>
+      <pre class="tree"><span class="c">[브라우저]              [RP = 우리 앱]                [in-memory mock]</span>
+   |  /signup (1단계)       |                                |
+   | ────────────────────▶ | SignupFlow: step=undefined     |
+   |                        |   → SignupStartForm 렌더       |
+   |  이름·전화·회사 제출     |                                |
+   | ────────────────────▶ | <span class="k">startSignupAction</span>:           |
+   |                        |   signupStartSchema 검증        |
+   |                        |   <span class="g">issuePhoneCode</span>(phone) ───────▶| phoneCodes.set(phone, {code})
+   |                        |   <span class="f">signup_tx</span> 쿠키 저장(10분)   |
+   | ◀──── 302 /signup?step=verify ──────────────────────┐  |
+   |                        |                             |  |
+   |  /signup?step=verify   |                                |
+   | ────────────────────▶ | SignupFlow: step=verify       |
+   |                        |   <span class="g">getPendingPhoneCode</span>(phone) ▶| 개발용 코드 읽기
+   |                        |   → SignupVerifyForm(devCode)  |
+   |  인증번호+채널 제출      |                                |
+   | ────────────────────▶ | <span class="k">completeSignupAction</span>:        |
+   |                        |  ① signup_tx 쿠키 복원          |
+   |                        |  ② JSON.parse → catch guard    |
+   |                        |  ③ signupStartSchema <span class="g">재검증</span>   | (보안: 조작된 쿠키 차단)
+   |                        |  ④ <span class="g">verifyPhoneCode</span>(단일사용) ▶|
+   |                        |  ⑤ isIdentityVerified(채널 2+) |
+   |                        |  ⑥ issueIdentityCredentials    |
+   |                        |     generateCi → CI            |
+   |                        |     generateDi → DI            |
+   |                        |  ⑦ findSubscriberByDi(DI 중복?) |
+   |                        |  ⑧ insertSubscriber(service_role)|
+   |                        |  ⑨ createSession(JWT 쿠키)      |
+   | ◀──── 302 / (대시보드: "신규님" + 로그아웃) ──────────────┘ |</pre>
+      <div class="callout info">
+        <span class="t">07 문서의 개념이 코드로</span>
+        <b>본인확인</b>(휴대폰 SMS) → <code>issuePhoneCode/verifyPhoneCode</code>.
+        <b>CI/DI</b>(단방향 해시, 중복가입 차단) → <code>generateCi/generateDi</code>.
+        <b>비대면 실명확인 4중 2</b>(채널 2개 이상) → <code>isIdentityVerified</code>.
+        <b>자동 로그인</b>(가입 즉시 세션) → 슬라이스 1의 <code>createSession</code> 재사용.
+      </div>
+
+      <h2>3. CI vs DI — 개념과 코드</h2>
+      <p>
+        CI(연계정보)와 DI(중복가입확인정보)는 한국 온라인 본인확인의 핵심이다. 둘 다 <b>단방향 해시</b>라
+        원본(주민번호 등)을 역산할 수 없다. 차이는 <b>서비스 공유 여부</b>다.
+      </p>
+      <div class="grid cols-3">
+        <div class="card">
+          <h3 style="margin-top:0">CI (연계정보)</h3>
+          <p class="muted" style="font-size:13.5px">
+            이름 + 전화 + <b>국가 연계키</b> → SHA-256. 동일인이면 서비스에 관계없이 <b>항상 같은 값</b>.
+            슬라이스 1에서 OIDC 로그인 후 CI로 subscriber를 찾는 것이 이 성질을 이용한다.
+          </p>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">DI (중복가입확인정보)</h3>
+          <p class="muted" style="font-size:13.5px">
+            CI + <b>서비스코드</b> → SHA-256. 동일인이라도 서비스마다 다른 값이다.
+            서비스 간 사용자 상호 추적을 막고, <b>서비스 내 중복가입만</b> 확인할 수 있다.
+          </p>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">단방향 체인</h3>
+          <p class="muted" style="font-size:13.5px">
+            원본 → CI(1단계 해시) → DI(2단계 해시). 역산 불가.
+            실제 금융권은 NICE/KCB 등 본인확인기관이 생성하지만,
+            학습용 mock은 <code>node:crypto</code> SHA-256으로 결정적(deterministic)으로 만든다.
+          </p>
+        </div>
+      </div>
+      <pre class="tree"><span class="c">── CI 결정 규칙 ─────────────────────────────────────────────────</span>
+  같은 사람(같은 이름+전화) ─────────────────▶ <span class="g">같은 CI</span> (서비스 무관)
+  다른 사람 ────────────────────────────────▶ <span class="r">다른 CI</span>
+
+<span class="c">── DI 결정 규칙 ─────────────────────────────────────────────────</span>
+  같은 사람 + 서비스 A ──────▶ DI-A
+  같은 사람 + 서비스 B ──────▶ DI-B   (DI-A ≠ DI-B → 상호 추적 불가)
+  같은 사람 + 서비스 A (재가입 시도) → DI-A 동일 → <span class="r">중복가입 차단</span>
+
+<span class="c">── mock 구현 ────────────────────────────────────────────────────</span>
+  generateCi(name, phone, nationalKey) = SHA-256(<span class="f">name|phone|nationalKey</span>)
+  generateDi(ci, serviceCode)          = SHA-256(<span class="f">ci|serviceCode</span>)</pre>
+      <pre class="code"><span class="c">// src/features/mock-idp/ci.ts</span>
+import { createHash } from "node:crypto";
+
+export function <span class="k">generateCi</span>(
+  identity: { name: string; phone: string },
+  nationalKey: string,
+): string {
+  const digest = createHash(<span class="f">"sha256"</span>)
+    .update(`${identity.name}|${identity.phone}|${nationalKey}`)
+    .digest(<span class="f">"base64url"</span>);
+  return `CI-${digest.slice(0, 40)}`;
+}
+
+export function <span class="k">generateDi</span>(ci: string, serviceCode: string): string {
+  const digest = createHash(<span class="f">"sha256"</span>)
+    .update(`${ci}|${serviceCode}`)
+    .digest(<span class="f">"base64url"</span>);
+  return `DI-${digest.slice(0, 40)}`;
+}</pre>
+      <div class="callout info">
+        <span class="t">학습 포인트: CI가 있어야 로그인도 된다</span>
+        슬라이스 1의 <code>getSubscriberByCi(ci)</code>는 OIDC 인증 후 IdP가 준 CI로 subscriber를 찾는다.
+        슬라이스 2의 가입 플로가 subscribers 테이블에 CI를 저장해야 이 조회가 통과된다.
+        두 슬라이스는 CI라는 공통 연결고리로 묶인다.
+      </div>
+
+      <h2>4. 휴대폰 본인확인 — <code>identity.ts</code></h2>
+      <p>
+        실제 금융권은 PASS·KT/SKT/LGU+ 본인확인 기관이 SMS를 발송하지만, 학습용 mock은 <b>프로세스 내 Map</b>으로
+        코드를 관리한다. 관건은 <b>단일사용</b>과 <b>개발 가시성</b>이다.
+      </p>
+      <div class="pc">
+        <div class="good-list">
+          <h4>핵심 함수 3종</h4>
+          <ul>
+            <li><code>issuePhoneCode</code> — 6자리 난수 발급, Map에 {code, used:false} 저장. 코드를 호출자에 반환(개발용).</li>
+            <li><code>verifyPhoneCode</code> — 일치+미사용이면 used=true 후 true. 재사용 시 false(단일사용).</li>
+            <li><code>getPendingPhoneCode</code> — 아직 used가 false인 코드를 반환. 가입 2단계 UI에 "개발용 코드" 노출.</li>
+          </ul>
+        </div>
+        <div class="bad-list">
+          <h4>실제 금융권과의 차이</h4>
+          <ul>
+            <li>코드가 외부(NICE/통신사)가 아닌 프로세스 메모리에 저장 — 재시작 시 초기화.</li>
+            <li>SMS 미발송 — 개발자 콘솔/화면에 코드 직접 노출.</li>
+            <li>만료 시간 미구현(단순 used 플래그만).</li>
+            <li><code>server-only</code> 임포트로 서버 번들 밖 노출은 방지됨.</li>
+          </ul>
+        </div>
+      </div>
+      <pre class="code"><span class="c">// src/features/auth/identity.ts (일부)</span>
+<span class="c">// 6자리 인증번호 발급(단일사용). 개발용으로 코드를 반환한다.</span>
+export function <span class="k">issuePhoneCode</span>(phone: string): string {
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  phoneCodes.set(phone, { code, used: false });
+  return code;
+}
+
+<span class="c">// 인증번호 검증. 일치+미사용이면 used = true 후 true(단일사용).</span>
+export function <span class="k">verifyPhoneCode</span>(phone: string, code: string): boolean {
+  const rec = phoneCodes.get(phone);
+  if (!rec || rec.used) return false;
+  if (rec.code !== code) return false;
+  rec.used = true;
+  return true;
+}
+
+<span class="c">// CI/DI 발급: 본인확인 통과 후 국가키·서비스코드를 주입하여 생성.</span>
+export function <span class="k">issueIdentityCredentials</span>(
+  identity: { name: string; phone: string }
+): { ci: string; di: string } {
+  const ci = generateCi(identity, MOCK_CI_NATIONAL_KEY);
+  const di = generateDi(ci, RP_SERVICE_CODE);
+  return { ci, di };
+}</pre>
+      <div class="callout warn">
+        <span class="t">server-only 분리 원칙 재확인</span>
+        <code>identity.ts</code>는 <code>import "server-only"</code>를 가진다. cookies()·fetch·env에 의존하기 때문이
+        아니라, <b>in-memory phoneCodes Map이 서버 프로세스 단위</b>로만 의미가 있기 때문이다.
+        반면 <code>ci.ts</code>(<code>generateCi/generateDi</code>)는 순수 함수라 <code>server-only</code> 없이
+        Vitest로 바로 TDD할 수 있다. 이 구분이 테스트 가능성을 결정한다.
+      </div>
+
+      <h2>5. 비대면 실명확인 4중 2 — <code>verification.ts</code></h2>
+      <p>
+        금융실명법은 비대면 계좌 개설 시 실명확인 수단 4종 중 2종 이상을 충족하도록 규정한다
+        (<a href="07-korean-fintech-auth.html">문서 07</a> §3). <code>verification.ts</code>는 이 규칙만 담는 <b>순수 모듈</b>이다.
+      </p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>채널 코드</th><th>실명확인 수단</th><th>실제 금융권</th></tr></thead>
+          <tbody>
+            <tr><td><code>idCard</code></td><td>신분증 사본 제출</td><td>신분증 진위확인 API 연동</td></tr>
+            <tr><td><code>videoCall</code></td><td>영상통화 확인</td><td>상담원 실시간 영상통화</td></tr>
+            <tr><td><code>microDeposit</code></td><td>기존 계좌 1원 이체 인증</td><td>타행 계좌에 소액 이체 후 입금자명 확인</td></tr>
+            <tr><td><code>accessMedia</code></td><td>접근매체(보안카드/OTP) 확인</td><td>기존 발급 보안카드·OTP 일련번호 입력</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <pre class="code"><span class="c">// src/features/auth/verification.ts — 순수 모듈, server-only 없음 → Vitest TDD</span>
+export const VERIFICATION_CHANNELS = [
+  <span class="f">"idCard"</span>, <span class="f">"videoCall"</span>, <span class="f">"microDeposit"</span>, <span class="f">"accessMedia"</span>,
+] as const;
+
+export const REQUIRED_CHANNEL_COUNT = 2;    <span class="c">// 4중 2 규정</span>
+
+<span class="c">// 중복 제거 후 유효 채널만 센다(프론트 위조 방지).</span>
+export function <span class="k">countVerifiedChannels</span>(selected: VerificationChannel[]): number {
+  const valid = new Set(selected.filter((c) => VERIFICATION_CHANNELS.includes(c)));
+  return valid.size;
+}
+
+export function <span class="k">isIdentityVerified</span>(selected: VerificationChannel[]): boolean {
+  return countVerifiedChannels(selected) >= REQUIRED_CHANNEL_COUNT;
+}</pre>
+      <div class="callout good">
+        <span class="t">순수 함수 → 단위 테스트 1순위</span>
+        <code>verification.ts</code>는 외부 의존이 전혀 없다. Vitest로 "0개 → false", "1개 → false",
+        "2개 → true", "중복 → 1개로 카운트" 등 경계 케이스를 즉시 테스트할 수 있다.
+        비즈니스 규칙이 명확하고 테스트 가치가 높을수록 <b>순수 함수로 분리</b>하는 이유다.
+      </div>
+
+      <h2>6. 2단계 가입 플로 — <code>actions.ts</code></h2>
+
+      <h3>① 1단계: <code>startSignupAction</code> — 기본정보 수집·코드 발급</h3>
+      <p>
+        Zod(<code>signupStartSchema</code>)로 이름·전화·회사를 검증하고, 인증번호를 발급한 뒤
+        파싱된 데이터를 <b>httpOnly 쿠키</b>(<code>signup_tx</code>)에 JSON으로 저장한다. 10분 만료.
+        성공하면 <code>redirect("/signup?step=verify")</code>로 2단계로 이동한다.
+      </p>
+      <pre class="code"><span class="c">// startSignupAction (단순화)</span>
+const parsed = signupStartSchema.<span class="g">safeParse</span>({ name, phone, employer });
+if (!parsed.success) redirect(<span class="f">"/signup?error=input"</span>);
+
+issuePhoneCode(parsed.data.phone);             <span class="c">// SMS mock</span>
+cookieStore.set(<span class="k">SIGNUP_TX_COOKIE</span>, JSON.stringify(parsed.data), {
+  httpOnly: true, sameSite: "lax", maxAge: 600,
+});
+redirect(<span class="f">"/signup?step=verify"</span>);</pre>
+
+      <h3>② 2단계: <code>completeSignupAction</code> — 검증·CI/DI·INSERT·세션</h3>
+      <p>
+        <code>signup_tx</code> 쿠키를 복원하고, 인증번호 검증 → 실명확인 → CI/DI 발급 → 중복확인 →
+        INSERT → 세션 발급 순서로 진행한다. 각 단계에서 실패하면 <code>redirect</code>로 안전하게 종료한다.
+      </p>
+      <pre class="code"><span class="c">// completeSignupAction 핵심 흐름</span>
+const tx = cookieStore.get(<span class="k">SIGNUP_TX_COOKIE</span>)?.value;
+if (!tx) redirect(<span class="f">"/signup?error=expired"</span>);
+
+<span class="c">// ① JSON.parse guard: 파싱 실패 시 info = undefined</span>
+let info: { name: string; phone: string; employer: string } | undefined;
+try { info = JSON.parse(tx) as typeof info; }
+catch { info = undefined; }
+if (!info) redirect(<span class="f">"/signup?error=expired"</span>);
+
+<span class="c">// ② Zod 재검증: 파싱 성공해도 필드 값 위조 가능 → 서버측 스키마로 재차 검증</span>
+const revalidated = signupStartSchema.<span class="g">safeParse</span>(info);
+if (!revalidated.success) redirect(<span class="f">"/signup?error=expired"</span>);
+info = revalidated.data;
+
+<span class="c">// ③ 인증번호 단일사용 검증</span>
+if (!<span class="k">verifyPhoneCode</span>(info.phone, parsed.data.code))
+  redirect(<span class="f">"/signup?step=verify&error=code"</span>);
+
+<span class="c">// ④ 비대면 실명확인 4중 2</span>
+if (countVerifiedChannels(channels) &lt; REQUIRED_CHANNEL_COUNT)
+  redirect(<span class="f">"/signup?step=verify&error=verify"</span>);
+
+<span class="c">// ⑤ CI/DI 발급</span>
+const { ci, di } = <span class="k">issueIdentityCredentials</span>({ name: info.name, phone: info.phone });
+
+<span class="c">// ⑥ 서비스 내 중복 가입 차단(DI 기준)</span>
+const existing = await findSubscriberByDi(di);
+if (existing) redirect(<span class="f">"/signup?step=verify&error=dup"</span>);
+
+<span class="c">// ⑦ 신규 가입자 INSERT(service_role) + 자동 로그인</span>
+const subscriber = await <span class="k">insertSubscriber</span>({ name: info.name, employer: info.employer, ci, di });
+cookieStore.delete(<span class="k">SIGNUP_TX_COOKIE</span>);
+await createSession({ sub: subscriber.id, ci, name: subscriber.name });
+redirect(<span class="f">"/"</span>);</pre>
+
+      <h2>7. 보안 메모 — 네 가지 방어선</h2>
+
+      <h3>① <code>signup_tx</code> 쿠키 방어 — JSON.parse guard</h3>
+      <p>
+        <code>signup_tx</code>는 httpOnly이지만 <b>서명·암호화되지 않았다</b>. 사용자가 자신의 쿠키 저장소를
+        직접 수정하면 임의의 값이 들어올 수 있다. 그래서 2단계 액션은 반드시 파싱 실패 가능성을 처리해야 한다.
+      </p>
+      <pre class="code"><span class="c">// JSON.parse는 malformed JSON에서 throw한다 → try/catch 필수</span>
+try { info = JSON.parse(tx) as typeof info; }
+catch { info = undefined; }          <span class="c">// 파싱 실패 → info = undefined</span>
+if (!info) redirect(<span class="f">"/signup?error=expired"</span>);   <span class="c">// 안전 종료</span></pre>
+
+      <h3>② <code>signup_tx</code> 쿠키 방어 — <code>signupStartSchema</code> 재검증 (중요)</h3>
+      <p>
+        JSON.parse가 성공해도 필드 값 자체를 조작한 경우(예: <code>phone</code>에 비정상 문자열)를 막지 못한다.
+        <b>파싱 성공 ≠ 신뢰 가능한 입력</b>이다. 그래서 파싱된 객체를 Zod <code>signupStartSchema</code>로
+        <b>한 번 더 검증</b>한다. 이것은 보안 리뷰에서 추가된 방어선으로, 1단계 서버 검증 계약이
+        2단계에서도 그대로 유지되도록 강제한다.
+      </p>
+      <pre class="code"><span class="c">// Zod 재검증: 필드 위조 방어. 파싱 성공해도 값의 형식·범위가 보장되지 않음.</span>
+const revalidated = signupStartSchema.<span class="g">safeParse</span>(info);
+if (!revalidated.success) redirect(<span class="f">"/signup?error=expired"</span>);
+info = revalidated.data;     <span class="c">// 이 시점부터는 schema가 보장한 타입</span></pre>
+      <div class="callout good">
+        <span class="t">두 방어선의 역할 분리</span>
+        <b>JSON.parse guard</b>: 쿠키가 JSON 형식조차 아닐 때 throw를 잡는다.
+        <b>Zod 재검증</b>: JSON이지만 필드 값이 계약(형식·길이·정규식)을 위반할 때 차단한다.
+        둘은 다른 레이어의 방어다. 첫 번째 없이 두 번째만 있으면 파싱 자체가 throw되고,
+        두 번째 없이 첫 번째만 있으면 위조된 값이 그대로 CI/DI 생성에 쓰인다.
+      </div>
+
+      <h3>③ <code>redirect()</code>를 <code>try/catch</code> 밖에 두는 이유</h3>
+      <p>
+        Next.js의 <code>redirect()</code>는 <b>내부적으로 <code>NEXT_REDIRECT</code> 예외를 throw</b>해서
+        라우팅 엔진에 리다이렉트를 전달한다. 만약 이 호출이 <code>try</code> 블록 안에 있다면,
+        <code>catch</code>가 <code>NEXT_REDIRECT</code> throw를 <b>가로채 삼켜버리고</b> 리다이렉트가 무음으로
+        실패한다. 따라서 <b>Server Action 안에서 <code>redirect()</code>는 절대 try/catch 안에 두면 안 된다</b>.
+        올바른 패턴은 try 블록으로 throw 가능한 로직(예: <code>JSON.parse</code>)만 감싸고,
+        redirect는 try 밖(상위 레벨)에서 호출하는 것이다.
+      </p>
+      <pre class="code"><span class="c">// ✅ 올바른 패턴: JSON.parse 만 try 안에, redirect 는 try 밖</span>
+try { info = JSON.parse(tx); }
+catch { info = undefined; }
+if (!info) redirect(<span class="f">"/signup?error=expired"</span>);  <span class="c">// try 밖 → NEXT_REDIRECT 정상 전파</span>
+
+<span class="c">// ❌ 잘못된 패턴: redirect 가 try 안에 있으면 catch 가 삼킴</span>
+try {
+  info = JSON.parse(tx);
+  if (!info) redirect(<span class="f">"/signup?error=expired"</span>);   <span class="r">// NEXT_REDIRECT가 catch로 빠짐</span>
+} catch { ... }</pre>
+
+      <h3>④ <code>insertSubscriber</code>를 <code>service_role</code>로 처리하는 이유</h3>
+      <p>
+        <code>subscribers</code> 테이블의 RLS는 <code>auth.uid()</code> 기반으로 보호되어 있다.
+        신규 가입자는 <b>아직 Supabase Auth 세션이 없다</b> — INSERT 전에 인증 컨텍스트가 없으므로
+        anon 클라이언트로는 INSERT할 수 없다. 이것이 <code>service_role</code>(RLS 우회)이 필요한 이유다.
+        CLAUDE.md 규칙(<em>관리자 작업·서버 전용</em>)에도 부합한다.
+      </p>
+      <pre class="code"><span class="c">// src/lib/supabase/service.ts — server-only, 절대 클라이언트 번들 노출 금지</span>
+export function <span class="k">createServiceClient</span>() {
+  return createClient&lt;Database&gt;(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.<span class="r">SUPABASE_SERVICE_ROLE_KEY</span>!,   <span class="c">// 서버 전용 시크릿</span>
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  );
+}
+
+<span class="c">// insertSubscriber: service_role 클라이언트로 RLS 우회하여 INSERT</span>
+export async function insertSubscriber(input: ...) {
+  const supabase = <span class="k">createServiceClient</span>();     <span class="c">// anon 아님</span>
+  const { data, error } = await supabase
+    .from(<span class="f">"subscribers"</span>).insert({ ...input }).select(<span class="f">"id, name"</span>).single();
+  ...
+}</pre>
+      <div class="callout bad">
+        <span class="t">service_role 키는 서버 밖으로 절대 노출 금지</span>
+        <code>SUPABASE_SERVICE_ROLE_KEY</code>는 모든 RLS를 우회한다. 클라이언트 번들에 포함되거나
+        환경변수 이름이 <code>NEXT_PUBLIC_</code>으로 시작하면 즉시 전체 DB 접근 권한이 노출된다.
+        <code>import "server-only"</code>가 첫 번째 방어, 환경변수 이름 규칙이 두 번째 방어다.
+      </div>
+
+      <h2>8. Next.js 16 통합 — <code>cacheComponents</code>와 <code>&lt;Suspense&gt;</code></h2>
+
+      <h3><code>cacheComponents: true</code> 하에서 가입 화면 구성</h3>
+      <p>
+        Phase 2에서 켠 <code>cacheComponents: true</code>가 전역이라, <code>/signup</code> 페이지도
+        <b>기본 동적(동적 데이터 없으면 정적 셸)</b>으로 동작한다. <code>SignupFlow</code>는
+        <code>cookies()</code>와 <code>searchParams</code>를 읽으므로 <b>반드시 <code>&lt;Suspense&gt;</code> 안에서</b>
+        렌더되어야 한다.
+      </p>
+      <pre class="code"><span class="c">// app/(auth)/signup/page.tsx — 조립만. 로직은 feature가 소유.</span>
+export default function SignupPage(props: PageProps&lt;"/signup"&gt;) {
+  return (
+    &lt;main ...&gt;
+      &lt;Suspense fallback={&lt;p&gt;불러오는 중…&lt;/p&gt;}&gt;
+        &lt;SignupFlow searchParams={props.searchParams} /&gt;
+      &lt;/Suspense&gt;
+    &lt;/main&gt;
+  );
+}
+
+<span class="c">// SignupFlow: async 서버 컴포넌트. searchParams + cookies() 접근 = 동적.</span>
+export async function SignupFlow({ searchParams }: SignupFlowProps) {
+  const sp = await searchParams;
+  const step = typeof sp.step === "string" ? sp.step : undefined;
+  if (step === "verify") {
+    <span class="c">// cookies()로 signup_tx 읽어 devCode 추출 후 SignupVerifyForm에 전달</span>
+    ...
+    return &lt;SignupVerifyForm devCode={devCode} error={error} /&gt;;
+  }
+  return &lt;SignupStartForm error={error} /&gt;;
+}</pre>
+      <div class="callout info">
+        <span class="t">빌드 검증: /signup 은 ◐ PPR</span>
+        <code>pnpm build</code> 라우트 요약에서 <code>/signup</code>이 ◐ PPR(정적 셸 + 동적 스트리밍)으로
+        표시됨을 확인했다. <code>SignupFlow</code>가 <code>&lt;Suspense&gt;</code> 안에 있어서 셸은 정적으로
+        프리렌더되고 동적 부분은 런타임에 스트리밍된다.
+      </div>
+
+      <h3>app vs feature 역할 분리 재확인</h3>
+      <p>
+        <code>signup/page.tsx</code>는 <b>조립만</b>한다: Suspense 감싸기와 props 전달. 단계 분기(step),
+        쿠키 읽기, 개발용 코드 노출 여부 결정은 모두 <code>features/auth</code>의 <code>SignupFlow</code>가 담당한다.
+        AGENTS.md의 "app은 라우팅·조립만, 비즈니스 로직 금지" 원칙의 실현이다.
+      </p>
+
+      <h2>9. 한계와 다음 — 정직하게</h2>
+      <p>
+        슬라이스 2는 가입 플로의 핵심을 구현했지만, 실제 금융권 수준과의 거리가 여전히 있다.
+      </p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>항목</th><th>슬라이스 2 현황</th><th>슬라이스 3 / 후속</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>RBAC (권한 분리)</td>
+              <td class="dim">없음(가입자 단일 역할)</td>
+              <td><b>슬라이스 3</b>: 가입자/관리자 권한 분리</td>
+            </tr>
+            <tr>
+              <td>"본인 계좌만 조회"</td>
+              <td class="dim">서버 계층 <code>subscriber_id</code> 필터로 시뮬</td>
+              <td><b>슬라이스 3</b>: RLS 정책으로 DB 레벨 강제. per-subscriber 캐시 재설계 동반.</td>
+            </tr>
+            <tr>
+              <td>세션 갱신</td>
+              <td class="dim">JWT 만료(고정) + 로그아웃</td>
+              <td>슬라이스 3: refresh 토큰 or 세션 연장 플로</td>
+            </tr>
+            <tr>
+              <td>실명확인 채널</td>
+              <td class="dim">4종 중 체크박스 2개 선택 = 완료(mock)</td>
+              <td>실제: 신분증 진위확인 API, 소액이체 입금자명 확인</td>
+            </tr>
+            <tr>
+              <td>SMS 발송</td>
+              <td class="dim">프로세스 내 Map, 화면에 코드 노출</td>
+              <td>PASS/통신사 API 연동, TTL 설정, 재발송 제한</td>
+            </tr>
+            <tr>
+              <td>런타임 E2E</td>
+              <td class="dim">자동 게이트(Vitest 32/32·typecheck·lint·build) + GET /signup 1·2단계 렌더 확인</td>
+              <td>액션→DB→세션 UI E2E는 수동 브라우저 스모크 필요(브라우저 익스텐션 미연결·DB쓰기 가드레일)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout warn">
+        <span class="t">Phase 2 캐시 경로와의 충돌 — 슬라이스 3의 핵심 과제</span>
+        Phase 2에서 <code>getAccounts</code>·<code>getSubscriber</code>는 <code>use cache</code>로 캐시된다.
+        그런데 가입자별로 "본인 계좌만" 필터링하려면 <code>subscriber_id</code>를 캐시 키에 포함하거나
+        해당 경로를 캐시 제외해야 한다. RLS 기반 DB 레벨 필터를 쓰더라도, 가입자 식별자를 인자로
+        받는 <b>per-subscriber 캐시 재설계</b>가 동반된다. 이 작업이 슬라이스 3의 주요 기술 과제다.
+      </div>
+
+      <h2>10. 정리 — 사고 모델</h2>
+      <div class="steps">
+        <div class="step"><div class="n">1</div><div>
+          <div class="t">CI/DI는 단방향 해시 체인이다</div>
+          <div class="d">원본 → CI → DI. 역산 불가. CI는 서비스 무관하게 동일인을 식별하고, DI는 서비스 내 중복가입만 확인할 수 있다. 두 성질을 분리한 것이 핵심 설계다.</div>
+        </div></div>
+        <div class="step"><div class="n">2</div><div>
+          <div class="t">순수 함수는 분리한다, 그래야 테스트할 수 있다</div>
+          <div class="d"><code>ci.ts</code>(<code>generateCi/generateDi</code>)·<code>verification.ts</code>(<code>isIdentityVerified</code>)는 외부 의존 없는 순수 함수다. <code>server-only</code> 없이 Vitest로 직접 TDD할 수 있는 이유다. <code>identity.ts</code>는 in-memory 상태와 <code>server-only</code>가 필요해 별도 분리됐다.</div>
+        </div></div>
+        <div class="step"><div class="n">3</div><div>
+          <div class="t">쿠키는 서명·암호화되기 전까지는 신뢰하지 않는다</div>
+          <div class="d"><code>signup_tx</code>는 httpOnly이지만 미서명이다. JSON.parse guard(파싱 실패 처리) + Zod 재검증(필드 값 위조 차단)을 두 층으로 걸었다. 두 층이 다른 레이어의 방어임을 기억할 것.</div>
+        </div></div>
+        <div class="step"><div class="n">4</div><div>
+          <div class="t">Server Action에서 redirect()는 try/catch 밖에 둔다</div>
+          <div class="d"><code>redirect()</code>는 <code>NEXT_REDIRECT</code>를 throw해서 라우팅 엔진에 전달한다. catch 안에 있으면 이 throw가 삼켜지고 리다이렉트가 무음 실패한다. try는 throw 가능한 로직(<code>JSON.parse</code>)만 감싼다.</div>
+        </div></div>
+        <div class="step"><div class="n">5</div><div>
+          <div class="t">가입 INSERT는 service_role이 필요하다</div>
+          <div class="d">신규 가입자는 INSERT 전에 Supabase Auth 세션이 없다. RLS를 통과하려면 <code>service_role</code> 키가 필요하다. 이 키는 반드시 서버 전용(<code>import "server-only"</code> + <code>SUPABASE_SERVICE_ROLE_KEY</code> 비공개).</div>
+        </div></div>
+      </div>
+
+      <div class="docnav">
+        <a href="08-mock-fintech-auth.html"><span class="lbl">← 이전</span>08 · Mock 금융권 인증 — OIDC 로그인 구현</a>
+        <a href="07-korean-fintech-auth.html"><span class="lbl">배경 ↗</span>07 · 한국 금융권 웹 인증 기술(CI/DI·비대면 실명확인 배경)</a>
+      </div>
+      <footer>start-nextjs16 학습 시리즈 · 09</footer>
+    </div>
+  </body>
+</html>
