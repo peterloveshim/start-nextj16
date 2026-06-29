@@ -49,6 +49,7 @@ export async function startSignupAction(formData: FormData): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.set(SIGNUP_TX_COOKIE, JSON.stringify(parsed.data), {
     httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
     maxAge: 600, // 10분

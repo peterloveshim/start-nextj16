@@ -42,6 +42,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const fresh = await signSessionToken(claims, secret);
     response.cookies.set(SESSION_COOKIE, fresh, {
       httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
       maxAge: 60 * 60,
