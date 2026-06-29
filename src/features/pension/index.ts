@@ -7,4 +7,6 @@ export type * from "./types";
 export * from "./calc";
 export * from "./labels";
 export * from "./queries";
+export * from "./schema";
+export { updateSubscriberAction, updateHoldingWeightsAction } from "./actions";
 export * from "./components/AccountCard";
