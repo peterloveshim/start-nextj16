@@ -71,6 +71,11 @@ export async function completeSignupAction(formData: FormData): Promise<void> {
   }
   if (!info) redirect("/signup?error=expired");
 
+  // 조작된 tx 쿠키 방어: 파싱된 값도 가입 1단계 스키마로 재검증(서버측 Zod, spec §9).
+  const revalidated = signupStartSchema.safeParse(info);
+  if (!revalidated.success) redirect("/signup?error=expired");
+  info = revalidated.data;
+
   const parsed = signupCompleteSchema.safeParse({ code: formData.get("code") });
   if (!parsed.success) redirect("/signup?step=verify&error=code");
 
