@@ -1,9 +1,12 @@
 import { Suspense } from "react";
 
-import { getSubscriber, SubscriberEditForm } from "@/features/pension";
+import { redirect } from "next/navigation";
+
+import { getSession } from "@/features/auth";
+import { getSubscriberById, SubscriberEditForm } from "@/features/pension";
 
 // 가입자 정보 수정 페이지. 조립만 — 폼 로직은 SubscriberEditForm(feature).
-// cacheComponents: getSubscriber 는 캐시된 조회라 셸에 포함, 폼은 client island.
+// cacheComponents: getSubscriberById 는 캐시된 조회라 셸에 포함, 폼은 client island.
 export default function SettingsPage(): React.ReactElement {
   return (
     <div className="flex max-w-md flex-col gap-6">
@@ -15,9 +18,12 @@ export default function SettingsPage(): React.ReactElement {
   );
 }
 
-// 캐시된 가입자 정보를 읽어 폼 기본값으로 전달.
+// 세션에서 subscriberId 를 읽어 본인 가입자 정보만 조회, 폼 기본값으로 전달.
 async function SettingsForm(): Promise<React.ReactElement> {
-  const subscriber = await getSubscriber();
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const subscriber = await getSubscriberById(session.sub);
+  if (!subscriber) redirect("/login");
   return (
     <SubscriberEditForm
       defaultName={subscriber.name}
